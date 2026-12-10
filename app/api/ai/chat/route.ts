@@ -167,6 +167,7 @@ function safeToolError(error: unknown): string {
     if (error instanceof Error && (
         error.message.startsWith('Column "')
         || error.message.startsWith("This snapshot dataset")
+        || error.message.startsWith("The requested dataset does not match")
         || error.message.startsWith("No active import exists for reporting period")
     )) {
         return error.message;
@@ -203,7 +204,7 @@ export async function POST(request: Request) {
 
     if (!parsed.success) {
         return NextResponse.json(
-            { error: "Invalid request. message is required." },
+            { error: "Invalid request. message and dataSourceId are required." },
             { status: 400 },
         );
     }

@@ -250,7 +250,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                                     key={suggestion}
                                     type="button"
                                     onClick={() => void sendMessage(suggestion)}
-                                    disabled={loading || cooldownSeconds > 0}
+                                    disabled={!selectedDataSourceId || loading || cooldownSeconds > 0}
                                     className="rounded-full border border-zinc-200 px-3 py-2 text-sm text-zinc-600 transition hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     {suggestion}

@@ -19,6 +19,13 @@ type Message = {
     excludeFromContext?: boolean;
 };
 
+type DatasetOption = {
+    id: string;
+    name: string;
+    periodMode: "ADDITIVE" | "SNAPSHOT";
+    reportingPeriods: string[];
+};
+
 type ChatResponse = {
     message?: string;
     chart?: ChartPayload;
@@ -32,7 +39,10 @@ const suggestions = [
     "Show the salary distribution and explain any unusual patterns.",
 ];
 
-export default function CopilotClient() {
+export default function CopilotClient({ datasets }: { datasets: DatasetOption[] }) {
+    const [selectedDataSourceId, setSelectedDataSourceId] = useState(
+        datasets.length === 1 ? datasets[0].id : "",
+    );
     const [messages, setMessages] = useState<Message[]>([]);
     const [input, setInput] = useState("");
     const [loading, setLoading] = useState(false);
@@ -55,7 +65,7 @@ export default function CopilotClient() {
     ) {
         const text = (message ?? input).trim();
 
-        if (!text || loading || cooldownSeconds > 0) return;
+        if (!text || !selectedDataSourceId || loading || cooldownSeconds > 0) return;
 
         if (!options.retry) {
             setInput("");
@@ -81,6 +91,7 @@ export default function CopilotClient() {
                 },
                 body: JSON.stringify({
                     message: text,
+                    dataSourceId: selectedDataSourceId,
                     messages: history,
                 }),
             });
@@ -180,8 +191,47 @@ export default function CopilotClient() {
 
     return (
         <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
+            <div className="border-b border-zinc-200 bg-zinc-50 px-5 py-4 sm:px-6">
+                <label className="block text-sm font-medium text-zinc-700">
+                    Dataset
+                    <select
+                        value={selectedDataSourceId}
+                        onChange={(event) => {
+                            setSelectedDataSourceId(event.target.value);
+                            setMessages([]);
+                            setRetryMessage(null);
+                        }}
+                        disabled={loading || datasets.length === 0}
+                        className="mt-2 block w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm font-normal text-zinc-900 outline-none focus:border-zinc-500 disabled:opacity-60"
+                    >
+                        <option value="">
+                            {datasets.length === 0 ? "No active datasets available" : "Choose a dataset to analyse"}
+                        </option>
+                        {datasets.map((dataset) => (
+                            <option key={dataset.id} value={dataset.id}>
+                                {dataset.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                {selectedDataSourceId && (
+                    <p className="mt-2 text-xs text-zinc-500">
+                        {datasets.find((dataset) => dataset.id === selectedDataSourceId)?.periodMode === "SNAPSHOT"
+                            ? "Snapshot dataset · reporting periods are analysed separately."
+                            : "Additive dataset · periods may be combined when appropriate."}
+                    </p>
+                )}
+            </div>
+
             <div className="min-h-[420px] space-y-5 p-5 sm:p-6">
-                {messages.length === 0 ? (
+                {datasets.length === 0 ? (
+                    <div className="flex min-h-[370px] flex-col items-center justify-center text-center">
+                        <h2 className="text-lg font-semibold text-zinc-900">No active datasets yet</h2>
+                        <p className="mt-2 max-w-md text-sm text-zinc-500">
+                            Upload and successfully import a CSV or Excel file in Company Data before asking Copilot questions.
+                        </p>
+                    </div>
+                ) : messages.length === 0 ? (
                     <div className="flex min-h-[370px] flex-col items-center justify-center text-center">
                         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-900 text-lg font-semibold text-white">
                             O
@@ -200,7 +250,7 @@ export default function CopilotClient() {
                                     key={suggestion}
                                     type="button"
                                     onClick={() => void sendMessage(suggestion)}
-                                    disabled={loading || cooldownSeconds > 0}
+                                    disabled={!selectedDataSourceId || loading || cooldownSeconds > 0}
                                     className="rounded-full border border-zinc-200 px-3 py-2 text-sm text-zinc-600 transition hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     {suggestion}
@@ -284,13 +334,13 @@ export default function CopilotClient() {
                     <input
                         value={input}
                         onChange={(event) => setInput(event.target.value)}
-                        disabled={loading}
-                        placeholder="Ask about your employees..."
+                        disabled={loading || !selectedDataSourceId}
+                        placeholder={selectedDataSourceId ? "Ask about your selected dataset..." : "Choose a dataset first..."}
                         className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white disabled:opacity-60"
                     />
                     <button
                         type="submit"
-                        disabled={loading || !input.trim() || cooldownSeconds > 0}
+                        disabled={!selectedDataSourceId || loading || !input.trim() || cooldownSeconds > 0}
                         className="rounded-xl bg-zinc-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                         {loading ? "Thinking…" : cooldownSeconds > 0 ? `Wait ${cooldownSeconds}s` : "Send"}

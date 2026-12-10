@@ -66,6 +66,7 @@ function buildChartPayload(result: unknown): ChartPayload | null {
 
 const requestSchema = z.object({
     message: z.string().trim().min(1).max(4000),
+    dataSourceId: z.string().trim().min(1),
     messages: z
         .array(
             z.object({
@@ -108,7 +109,7 @@ Rules:
 - For questions asking which datasets/files are available, answer directly from the server-provided dataset context.
 - When you need the columns or structure of a specific dataset, use inspect_data_source after identifying its dataSourceId.
 - Use query_company_data to retrieve actual rows or answer non-aggregate questions about values in uploaded data.
-- The available dataset context below contains logical dataset IDs, the stored column contract, successful imports, reporting periods, row counts, and column names. Use it directly to select the right dataSourceId and exact column names. A logical dataset can contain multiple imports with the same schema. When a question refers to a specific period, pass the exact reportingPeriod shown in context to the query or analytics tool. Never combine different dataset IDs unless a supported cross-dataset operation explicitly allows it. Do NOT call list_data_sources or inspect_data_source just to rediscover information already shown here.
+- The available dataset context below contains ONLY the dataset selected by the user in the Copilot interface. Use its exact id as dataSourceId for every company-data tool call. Never choose another dataset, invent an ID, or mix datasets. Use the exact column names and reporting periods shown in the selected dataset context. A logical dataset can contain multiple imports with the same schema. When a question refers to a specific period, pass the exact reportingPeriod shown in context to the query or analytics tool. Do NOT call list_data_sources or inspect_data_source just to rediscover information already shown here.
 - Call list_data_sources only if the server-provided dataset context is empty and you need to discover available sources.
 - Call inspect_data_source only when the required information is genuinely missing from the context below.
 - For broad text lookup, use search.
@@ -166,6 +167,7 @@ function safeToolError(error: unknown): string {
     if (error instanceof Error && (
         error.message.startsWith('Column "')
         || error.message.startsWith("This snapshot dataset")
+        || error.message.startsWith("The requested dataset does not match")
         || error.message.startsWith("No active import exists for reporting period")
     )) {
         return error.message;
@@ -202,7 +204,7 @@ export async function POST(request: Request) {
 
     if (!parsed.success) {
         return NextResponse.json(
-            { error: "Invalid request. message is required." },
+            { error: "Invalid request. message and dataSourceId are required." },
             { status: 400 },
         );
     }
@@ -219,12 +221,21 @@ export async function POST(request: Request) {
 
         // Fetch compact organization-scoped dataset metadata once so the model
         // doesn't spend separate LLM rounds listing and inspecting the same source.
-        const datasetContext = await getCopilotDataContext(context);
-        const datasetContextText = datasetContext.length
-            ? JSON.stringify(datasetContext)
-            : context.role === "HR"
-                ? "No uploaded datasets are currently available for this organization."
-                : "Uploaded company datasets are restricted to HR in this version.";
+        const availableDatasets = await getCopilotDataContext(context);
+        const selectedDataset = availableDatasets.find(
+            (dataset) => dataset.id === parsed.data.dataSourceId,
+        );
+
+        if (!selectedDataset) {
+            return NextResponse.json(
+                { error: "The selected dataset is unavailable. Refresh Copilot and choose an active dataset." },
+                { status: 400 },
+            );
+        }
+
+        // Only expose the dataset explicitly selected in the Copilot UI. This
+        // prevents the model from mixing similarly shaped datasets or periods.
+        const datasetContextText = JSON.stringify([selectedDataset]);
 
         const roleInstruction = context.role === "HR"
             ? ""
@@ -293,6 +304,15 @@ export async function POST(request: Request) {
                 }
 
                 try {
+                    if (
+                        rawArgs
+                        && typeof rawArgs === "object"
+                        && "dataSourceId" in rawArgs
+                        && (rawArgs as { dataSourceId?: unknown }).dataSourceId !== parsed.data.dataSourceId
+                    ) {
+                        throw new Error("The requested dataset does not match the dataset selected in Copilot.");
+                    }
+
                     const result = await executeTool(
                         toolCall.function.name,
                         rawArgs,

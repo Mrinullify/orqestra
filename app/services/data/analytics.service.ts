@@ -183,6 +183,7 @@ export async function compareCompanyData(
         filters?: CompanyDataFilter[];
         reportingPeriod?: string;
         limit: number;
+        offset?: number;
     },
 ) {
     const source = await assertDataSource(context, input.dataSourceId);
@@ -206,19 +207,33 @@ export async function compareCompanyData(
                   ? Prisma.sql`<= ${input.value}`
                   : Prisma.sql`= ${input.value}`;
 
-    const rows = await prisma.$queryRaw<
-        Array<{
-            rowNumber: number;
-            data: Record<string, unknown>;
-        }>
-    >(Prisma.sql`
-        SELECT "rowNumber", "data"
-        FROM "DataRecord"
-        WHERE ${where}
-          AND ${expression} ${comparison}
-        ORDER BY "rowNumber" ASC
-        LIMIT ${input.limit}
-    `);
+    const offset = input.offset ?? 0;
+    const [rows, countRows] = await Promise.all([
+        prisma.$queryRaw<
+            Array<{
+                rowNumber: number;
+                data: Record<string, unknown>;
+            }>
+        >(Prisma.sql`
+            SELECT "rowNumber", "data"
+            FROM "DataRecord"
+            WHERE ${where}
+              AND ${expression} ${comparison}
+            ORDER BY "rowNumber" ASC
+            LIMIT ${input.limit}
+            OFFSET ${offset}
+        `),
+        prisma.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
+            SELECT COUNT(*)::bigint AS total
+            FROM "DataRecord"
+            WHERE ${where}
+              AND ${expression} ${comparison}
+        `),
+    ]);
+
+    const totalCount = Number(countRows[0]?.total ?? 0n);
+    const nextOffset = offset + rows.length;
+    const hasMore = nextOffset < totalCount;
 
     return {
         dataSource: source,
@@ -226,9 +241,12 @@ export async function compareCompanyData(
         operator: input.operator,
         value: input.value,
         count: rows.length,
+        totalCount,
         rows,
         limit: input.limit,
-        hasMore: rows.length === input.limit,
+        offset,
+        hasMore,
+        nextOffset: hasMore ? nextOffset : null,
     };
 }
 

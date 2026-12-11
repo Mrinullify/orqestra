@@ -34,9 +34,9 @@ type ChatResponse = {
 };
 
 const suggestions = [
-    "Which department has the highest average salary? Show a chart.",
-    "Compare employee count by department with a chart.",
-    "Show the salary distribution and explain any unusual patterns.",
+    "Show all employees belonging to the Sales department.",
+    "How many employees are there in each department?",
+    "What is the average salary by department? Show a chart.",
 ];
 
 export default function CopilotClient({ datasets }: { datasets: DatasetOption[] }) {
@@ -240,8 +240,8 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                             How can I help?
                         </h2>
                         <p className="mt-1 max-w-md text-sm text-zinc-500">
-                            Ask about employees in your organization. Copilot will use the
-                            available read-only tools when appropriate.
+                            Ask questions about the selected uploaded dataset. Copilot will query
+                            the actual records and show when a result spans multiple pages.
                         </p>
 
                         <div className="mt-6 flex flex-wrap justify-center gap-2">

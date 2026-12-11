@@ -68,7 +68,8 @@ function buildWhere(
 
     for (const filter of filters) {
         where = Prisma.sql`${where}
-            AND jsonb_extract_path_text("data", ${filter.column}) = ${filter.value}
+            AND LOWER(BTRIM(COALESCE(jsonb_extract_path_text("data", ${filter.column}), '')))
+                = LOWER(BTRIM(${filter.value}))
         `;
     }
 

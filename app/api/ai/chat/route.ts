@@ -283,7 +283,51 @@ export async function POST(request: Request) {
                     throw new Error("The requested dataset does not match the dataset selected in Copilot.");
                 }
 
-                const result = await executeTool(toolCall.function.name, rawArgs, context);
+                let result: unknown = await executeTool(toolCall.function.name, rawArgs, context);
+
+                // "Show all ..." is a strong request for complete row output. Fetch
+                // additional bounded pages server-side so ordinary datasets do not
+                // silently stop at the first 100 rows.
+                if (
+                    toolCall.function.name === "query_company_data"
+                    && /\\b(all|every|entire|complete)\\b/i.test(parsed.data.message)
+                    && result
+                    && typeof result === "object"
+                    && Array.isArray((result as Record<string, unknown>).rows)
+                ) {
+                    const firstPage = result as Record<string, unknown>;
+                    const combinedRows = [...firstPage.rows as unknown[]];
+                    let page = firstPage;
+                    const maxRows = 500;
+
+                    while (
+                        page.hasMore === true
+                        && combinedRows.length < maxRows
+                        && typeof page.nextOffset === "number"
+                    ) {
+                        const nextPage = await executeTool(
+                            toolCall.function.name,
+                            {
+                                ...(rawArgs as Record<string, unknown>),
+                                limit: 100,
+                                offset: page.nextOffset,
+                            },
+                            context,
+                        ) as Record<string, unknown>;
+                        if (!Array.isArray(nextPage.rows) || nextPage.rows.length === 0) break;
+                        combinedRows.push(...nextPage.rows);
+                        page = nextPage;
+                    }
+
+                    result = {
+                        ...firstPage,
+                        rows: combinedRows,
+                        count: combinedRows.length,
+                        hasMore: page.hasMore === true,
+                        nextOffset: page.hasMore === true ? page.nextOffset : null,
+                    };
+                }
+
                 if (chartRequested && toolCall.function.name === "group_company_data") {
                     chart = buildChartPayload(result);
                 }

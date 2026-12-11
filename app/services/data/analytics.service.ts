@@ -231,7 +231,7 @@ export async function compareCompanyData(
         `),
     ]);
 
-    const totalCount = Number(countRows[0]?.total ?? 0n);
+    const totalCount = Number(countRows[0]?.total ?? 0);
     const nextOffset = offset + rows.length;
     const hasMore = nextOffset < totalCount;
 

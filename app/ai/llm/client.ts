@@ -179,6 +179,18 @@ async function callChatCompletions(
 
             if (response.status === 429) {
                 const retryAfterSeconds = parseRetryDelay(response, text);
+                // Provider diagnostics help distinguish request/token windows from
+                // daily limits. Never log request headers or credentials.
+                console.warn("[Groq] rate limit response", {
+                    status: response.status,
+                    model: config.GROQ_MODEL,
+                    retryAfter: response.headers.get("retry-after"),
+                    remainingRequests: response.headers.get("x-ratelimit-remaining-requests"),
+                    remainingTokens: response.headers.get("x-ratelimit-remaining-tokens"),
+                    resetRequests: response.headers.get("x-ratelimit-reset-requests"),
+                    resetTokens: response.headers.get("x-ratelimit-reset-tokens"),
+                    providerError: text.slice(0, 500),
+                });
                 const canRetry = attempt < MAX_RATE_LIMIT_RETRIES;
                 const retryDelayMs = retryAfterSeconds === undefined
                     ? 1000 * 2 ** attempt

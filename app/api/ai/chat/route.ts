@@ -290,7 +290,7 @@ export async function POST(request: Request) {
                 // silently stop at the first 100 rows.
                 if (
                     toolCall.function.name === "query_company_data"
-                    && /\\b(all|every|entire|complete)\\b/i.test(parsed.data.message)
+                    && /\b(all|every|entire|complete)\b/i.test(parsed.data.message)
                     && result
                     && typeof result === "object"
                     && Array.isArray((result as Record<string, unknown>).rows)

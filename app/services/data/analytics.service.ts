@@ -219,7 +219,7 @@ export async function compareCompanyData(
             FROM "DataRecord"
             WHERE ${where}
               AND ${expression} ${comparison}
-            ORDER BY "rowNumber" ASC
+            ORDER BY "dataImportId" ASC, "rowNumber" ASC
             LIMIT ${input.limit}
             OFFSET ${offset}
         `),

@@ -91,7 +91,7 @@ export async function queryCompanyData(
             SELECT "rowNumber", "data", "dataSourceId"
             FROM "DataRecord"
             WHERE ${where}
-            ORDER BY "rowNumber" ASC
+            ORDER BY "dataImportId" ASC, "rowNumber" ASC
             LIMIT ${input.limit}
             OFFSET ${offset}
         `),

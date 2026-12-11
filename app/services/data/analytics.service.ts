@@ -302,7 +302,7 @@ export async function groupCompanyData(
             ${aggregateSql} AS value
         FROM "DataRecord"
         WHERE ${where}
-        GROUP BY ${groupExpression}
+        GROUP BY 1
         ORDER BY value DESC NULLS LAST
         LIMIT ${input.limit}
     `);

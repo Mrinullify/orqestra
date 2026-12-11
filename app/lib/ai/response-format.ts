@@ -14,7 +14,6 @@ export function formatCopilotToolResult(toolName: string, result: unknown): stri
         const rows = record.rows as Array<Record<string, unknown>>;
         const total = Number(record.totalCount ?? record.count ?? rows.length);
         const offset = Number(record.offset ?? 0);
-        const limit = Number(record.limit ?? rows.length);
         const lines = rows.map((row, index) => {
             const data = row.data && typeof row.data === "object"
                 ? row.data as Record<string, unknown>

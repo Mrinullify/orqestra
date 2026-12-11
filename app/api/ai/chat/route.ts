@@ -9,11 +9,10 @@ import { getToolContext } from "@/app/lib/ai/context";
 import { ApprovalRequiredError } from "@/app/lib/ai/approvals";
 import { getCopilotDataContext } from "@/app/services/data/data-sources.service";
 import type { ToolContext } from "@/app/lib/ai/types";
+import { formatCopilotToolResult } from "@/app/lib/ai/response-format";
 
 const MAX_HISTORY_MESSAGES = 8;
 const MAX_HISTORY_MESSAGE_CHARS = 2000;
-const MAX_TOOL_RESULT_CHARS = 12000;
-const MAX_TOOL_ROUNDS = 3;
 
 type ChartPayload = {
     type: "bar";
@@ -176,17 +175,6 @@ function safeToolError(error: unknown): string {
     return "Tool execution failed.";
 }
 
-function serializeToolResult(result: unknown): string {
-    const serialized = JSON.stringify({ success: true, result });
-    if (serialized.length <= MAX_TOOL_RESULT_CHARS) return serialized;
-
-    return JSON.stringify({
-        success: true,
-        truncated: true,
-        note: "The tool result was too large and has been shortened. Use narrower filters or a smaller limit.",
-        preview: serialized.slice(0, MAX_TOOL_RESULT_CHARS - 300),
-    });
-}
 
 export async function POST(request: Request) {
     let body: unknown;
@@ -251,89 +239,73 @@ export async function POST(request: Request) {
         ];
 
         const tools = buildToolDefinitions(context);
-        const chartRequested = /\\b(chart|graph|plot|visuali[sz]e|visualization)\\b/i.test(parsed.data.message);
-        let chart: ChartPayload | null = null;
-        const toolEvidence: Array<{ tool: string; result: string }> = [];
+        // A word-boundary regex is required here; the escaped-backslash version
+        // matched the literal characters "\\b" and silently missed chart requests.
+        const chartRequested = /\b(chart|graph|plot|visuali[sz]e|visualization)\b/i.test(parsed.data.message);
+        const response = await generateResponse(messages, tools);
 
-        for (let iteration = 0; iteration < MAX_TOOL_ROUNDS; iteration += 1) {
+        if (response.usage) {
             console.info(
-                `[AI ${context.requestId}] LLM round ${iteration + 1}/${MAX_TOOL_ROUNDS}`,
+                `[AI ${context.requestId}] LLM usage planner: prompt=${response.usage.prompt_tokens ?? "n/a"} completion=${response.usage.completion_tokens ?? "n/a"} total=${response.usage.total_tokens ?? "n/a"}`,
             );
+        }
 
-            const response = await generateResponse(messages, tools);
-            if (response.usage) {
-                console.info(
-                    `[AI ${context.requestId}] LLM usage round ${iteration + 1}: prompt=${response.usage.prompt_tokens ?? "n/a"} completion=${response.usage.completion_tokens ?? "n/a"} total=${response.usage.total_tokens ?? "n/a"}`,
-                );
-            }
-            const assistant = response.message;
-
-            messages.push({
-                role: "assistant",
-                content: assistant.content,
-                tool_calls: assistant.tool_calls,
+        const assistant = response.message;
+        if (!assistant.tool_calls?.length) {
+            return NextResponse.json({
+                message: assistant.content?.trim() || "I couldn't determine a supported operation for that question.",
+                requestId: context.requestId,
             });
+        }
 
-            if (!assistant.tool_calls?.length) {
-                return NextResponse.json({
-                    message: assistant.content ?? "",
-                    ...(chart ? { chart } : {}),
-                    requestId: context.requestId,
-                });
+        console.info(
+            `[AI ${context.requestId}] requested tools: ${assistant.tool_calls.map((call) => call.function.name).join(", ")}`,
+        );
+
+        const formattedResults: string[] = [];
+        let chart: ChartPayload | null = null;
+
+        for (const toolCall of assistant.tool_calls) {
+            let rawArgs: unknown;
+
+            try {
+                rawArgs = JSON.parse(toolCall.function.arguments || "{}");
+            } catch {
+                formattedResults.push(`${toolCall.function.name}: Invalid tool arguments.`);
+                continue;
             }
 
-            console.info(
-                `[AI ${context.requestId}] requested tools: ${assistant.tool_calls.map((call) => call.function.name).join(", ")}`,
-            );
-
-            for (const toolCall of assistant.tool_calls) {
-                let rawArgs: unknown;
-
-                try {
-                    rawArgs = JSON.parse(toolCall.function.arguments || "{}");
-                } catch {
-                    messages.push({
-                        role: "tool",
-                        tool_call_id: toolCall.id,
-                        content: JSON.stringify({
-                            success: false,
-                            error: "Invalid tool arguments.",
-                        }),
-                    });
-                    continue;
+            try {
+                if (
+                    rawArgs
+                    && typeof rawArgs === "object"
+                    && "dataSourceId" in rawArgs
+                    && (rawArgs as { dataSourceId?: unknown }).dataSourceId !== parsed.data.dataSourceId
+                ) {
+                    throw new Error("The requested dataset does not match the dataset selected in Copilot.");
                 }
 
-                try {
-                    if (
-                        rawArgs
-                        && typeof rawArgs === "object"
-                        && "dataSourceId" in rawArgs
-                        && (rawArgs as { dataSourceId?: unknown }).dataSourceId !== parsed.data.dataSourceId
-                    ) {
-                        throw new Error("The requested dataset does not match the dataset selected in Copilot.");
-                    }
+                const result = await executeTool(toolCall.function.name, rawArgs, context);
 
-                    const result = await executeTool(
-                        toolCall.function.name,
-                        rawArgs,
-                        context,
-                    );
+                if (chartRequested && toolCall.function.name === "group_company_data") {
+                    chart = buildChartPayload(result);
+                }
 
-                    if (chartRequested && toolCall.function.name === "group_company_data") {
-                        chart = buildChartPayload(result);
-                    }
+                formattedResults.push(formatCopilotToolResult(toolCall.function.name, result));
+            } catch (error) {
+                formattedResults.push(`${toolCall.function.name}: ${safeToolError(error)}`);
+            }
+        }
 
-                    const serializedResult = serializeToolResult(result);
-                    toolEvidence.push({
-                        tool: toolCall.function.name,
-                        result: serializedResult,
-                    });
-                    messages.push({
-                        role: "tool",
-                        tool_call_id: toolCall.id,
-                        content: serializedResult,
-                    });
-                } catch (error) {
+        // The database result is already authoritative. Do not make a second
+        // LLM call merely to paraphrase it: a provider 429 must not erase a
+        // successful query.
+        return NextResponse.json({
+            message: formattedResults.filter(Boolean).join("\n\n") || "The requested operation returned no results.",
+            ...(chart ? { chart } : {}),
+            requestId: context.requestId,
+        });
+    } catch (error) {
                     const safeError = safeToolError(error);
                     toolEvidence.push({
                         tool: toolCall.function.name,

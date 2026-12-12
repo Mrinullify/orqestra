@@ -9,10 +9,7 @@ import { getToolContext } from "@/app/lib/ai/context";
 import { ApprovalRequiredError } from "@/app/lib/ai/approvals";
 import { getCopilotDataContext } from "@/app/services/data/data-sources.service";
 import type { ToolContext } from "@/app/lib/ai/types";
-import { formatCopilotToolResult } from "@/app/lib/ai/response-format";
-
-const MAX_HISTORY_MESSAGES = 8;
-const MAX_HISTORY_MESSAGE_CHARS = 2000;
+import { buildCopilotTablePayload, formatCopilotToolResult } from "@/app/lib/ai/response-format";
 
 type ChartPayload = {
     type: "bar";
@@ -66,15 +63,7 @@ function buildChartPayload(result: unknown): ChartPayload | null {
 const requestSchema = z.object({
     message: z.string().trim().min(1).max(4000),
     dataSourceId: z.string().trim().min(1),
-    messages: z
-        .array(
-            z.object({
-                role: z.enum(["user", "assistant"]),
-                content: z.string().trim().min(1).max(4000),
-            }),
-        )
-        .max(20)
-        .default([]),
+
 });
 
 const AI_READ_ONLY_TOOLS = new Set([
@@ -200,13 +189,6 @@ export async function POST(request: Request) {
     const context = await getToolContext("AI");
 
     try {
-        const conversation: LlmMessage[] = parsed.data.messages
-            .slice(-MAX_HISTORY_MESSAGES)
-            .map((message) => ({
-                role: message.role,
-                content: message.content.slice(-MAX_HISTORY_MESSAGE_CHARS),
-            }));
-
         // Fetch compact organization-scoped dataset metadata once so the model
         // doesn't spend separate LLM rounds listing and inspecting the same source.
         const availableDatasets = await getCopilotDataContext(context);
@@ -234,7 +216,6 @@ export async function POST(request: Request) {
                 role: "system",
                 content: `${systemPrompt}${roleInstruction}\n\nAvailable dataset context (trusted server-provided metadata):\n${datasetContextText}`,
             },
-            ...conversation,
             { role: "user", content: parsed.data.message },
         ];
 
@@ -262,6 +243,7 @@ export async function POST(request: Request) {
         );
 
         const formattedResults: string[] = [];
+        const tables: NonNullable<ReturnType<typeof buildCopilotTablePayload>>[] = [];
         let chart: ChartPayload | null = null;
 
         for (const toolCall of assistant.tool_calls) {
@@ -328,6 +310,9 @@ export async function POST(request: Request) {
                     };
                 }
 
+                const table = buildCopilotTablePayload(toolCall.function.name, result);
+                if (table) tables.push(table);
+
                 if (chartRequested && toolCall.function.name === "group_company_data") {
                     chart = buildChartPayload(result);
                 }
@@ -341,6 +326,7 @@ export async function POST(request: Request) {
         // to paraphrase them: provider throttling must not erase a successful query.
         return NextResponse.json({
             message: formattedResults.filter(Boolean).join("\n\n") || "The requested operation returned no results.",
+            ...(tables.length ? { tables } : {}),
             ...(chart ? { chart } : {}),
             requestId: context.requestId,
         });

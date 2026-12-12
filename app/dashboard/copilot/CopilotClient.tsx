@@ -14,6 +14,7 @@ type Message = {
     role: "user" | "assistant";
     content: string;
     chart?: ChartPayload;
+    tables?: TablePayload[];
     transient?: boolean;
     retryable?: boolean;
     excludeFromContext?: boolean;
@@ -26,9 +27,20 @@ type DatasetOption = {
     reportingPeriods: string[];
 };
 
+type TablePayload = {
+    title: string;
+    columns: string[];
+    rows: Array<Record<string, unknown>>;
+    totalCount: number;
+    offset: number;
+    hasMore: boolean;
+    nextOffset: number | null;
+};
+
 type ChatResponse = {
     message?: string;
     chart?: ChartPayload;
+    tables?: TablePayload[];
     error?: string;
     retryAfterSeconds?: number;
 };
@@ -77,12 +89,6 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
 
         setLoading(true);
 
-        // Keep only actual conversation turns. Rate-limit and network errors are UI
-        // notices, not assistant answers, and failed prompts are excluded until retried.
-        const history = messages
-            .filter((item) => !item.transient && !item.excludeFromContext)
-            .map(({ role, content }) => ({ role, content }));
-
         try {
             const response = await fetch("/api/ai/chat", {
                 method: "POST",
@@ -92,7 +98,6 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                 body: JSON.stringify({
                     message: text,
                     dataSourceId: selectedDataSourceId,
-                    messages: history,
                 }),
             });
 
@@ -155,6 +160,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                         role: "assistant",
                         content: data.message ?? "I couldn't generate a response.",
                         ...(data.chart ? { chart: data.chart } : {}),
+                        ...(data.tables?.length ? { tables: data.tables } : {}),
                     },
                 ];
             });
@@ -286,6 +292,35 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                                             : "Retry previous question"}
                                     </button>
                                 )}
+                                {message.role === "assistant" && message.tables?.map((table, tableIndex) => (
+                                    <div key={tableIndex} className="mt-4 w-full min-w-0 overflow-hidden rounded-xl border border-zinc-200 bg-white text-zinc-800">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3">
+                                            <h3 className="text-sm font-semibold text-zinc-900">{table.title}</h3>
+                                            <span className="text-xs tabular-nums text-zinc-500">{table.totalCount.toLocaleString()} total rows</span>
+                                        </div>
+                                        <div className="max-w-full overflow-x-auto">
+                                            <table className="min-w-full divide-y divide-zinc-200 text-left text-xs">
+                                                <thead className="bg-zinc-50"><tr>
+                                                    {table.columns.map((column) => <th key={column} scope="col" className="whitespace-nowrap px-4 py-3 font-semibold text-zinc-600">{column}</th>)}
+                                                </tr></thead>
+                                                <tbody className="divide-y divide-zinc-100">
+                                                    {table.rows.map((row, rowIndex) => <tr key={rowIndex} className="transition hover:bg-zinc-50">
+                                                        {table.columns.map((column) => {
+                                                            const value = row[column];
+                                                            const display = value === null || value === undefined || value === "" ? "—"
+                                                                : typeof value === "object" ? JSON.stringify(value) : String(value);
+                                                            return <td key={column} className="max-w-[280px] whitespace-nowrap px-4 py-3 text-zinc-700">{display}</td>;
+                                                        })}
+                                                    </tr>)}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500">
+                                            <span>Showing {table.rows.length ? table.offset + 1 : 0}–{table.offset + table.rows.length} of {table.totalCount}</span>
+                                            {table.hasMore && <span>More rows available · next offset {table.nextOffset}</span>}
+                                        </div>
+                                    </div>
+                                ))}
                                 {message.role === "assistant" && message.chart && (
                                     <div className="mt-4 w-full min-w-[260px] rounded-xl border border-zinc-200 bg-white p-4 text-zinc-800 sm:min-w-[360px]">
                                         <div className="mb-3">
@@ -327,7 +362,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
             <form onSubmit={handleSubmit} className="border-t border-zinc-200 p-4">
                 {cooldownSeconds > 0 && (
                     <p role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                        Groq is rate-limiting requests. You can retry in {cooldownSeconds} second{cooldownSeconds === 1 ? "" : "s"}. Your conversation context is being kept.
+                        Groq is rate-limiting requests. You can retry in {cooldownSeconds} second{cooldownSeconds === 1 ? "" : "s"}. Your question can be retried without losing the selected dataset.
                     </p>
                 )}
                 <div className="flex gap-3">
@@ -348,7 +383,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                 </div>
                 <p className="mt-2 text-xs text-zinc-400">
                     Ask natural-language questions, compare groups, and request charts from your company data.
-                    Conversation context includes recent successful turns; refresh the page to start a new chat.
+                    Each question is analysed independently against the selected dataset.
                 </p>
             </form>
         </div>

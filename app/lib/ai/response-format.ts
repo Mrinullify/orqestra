@@ -9,10 +9,30 @@ export type CopilotTablePayload = {
 };
 
 export function buildCopilotTablePayload(toolName: string, result: unknown): CopilotTablePayload | null {
-    if ((toolName !== "query_company_data" && toolName !== "compare_company_data")
-        || !result || typeof result !== "object" || !Array.isArray((result as Record<string, unknown>).rows)) return null;
+    if (!result || typeof result !== "object") return null;
 
     const record = result as Record<string, unknown>;
+    if (toolName === "group_company_data" && Array.isArray(record.groups)) {
+        const groupBy = String(record.groupBy ?? "Group");
+        const operation = String(record.operation ?? "Value");
+        const metric = typeof record.metricColumn === "string" ? record.metricColumn : "";
+        const groups = record.groups as Array<Record<string, unknown>>;
+        return {
+            title: `${operation}${metric ? ` · ${metric}` : ""} by ${groupBy}`,
+            columns: [groupBy, metric ? `${operation} · ${metric}` : operation],
+            rows: groups.map((group) => ({
+                [groupBy]: group.groupValue ?? "(Not specified)",
+                [metric ? `${operation} · ${metric}` : operation]: group.value,
+            })),
+            totalCount: groups.length,
+            offset: 0,
+            hasMore: false,
+            nextOffset: null,
+        };
+    }
+
+    if ((toolName !== "query_company_data" && toolName !== "compare_company_data")
+        || !Array.isArray(record.rows)) return null;
     const source = record.dataSource && typeof record.dataSource === "object"
         ? (record.dataSource as Record<string, unknown>).name : null;
     const rawRows = record.rows as Array<Record<string, unknown>>;

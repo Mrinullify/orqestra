@@ -200,12 +200,16 @@ export async function executeDynamicAnalytics(
         return tx.$queryRaw<Array<Record<string, unknown>>>(scoped);
     });
 
+    const serializableRows = JSON.parse(JSON.stringify(rows, (_key, value) =>
+        typeof value === "bigint" ? value.toString() : value,
+    )) as Array<Record<string, unknown>>;
+
     return {
         dataSourceId: schema.dataSourceId,
         datasetName: schema.datasetName,
         reportingPeriod: plan.reportingPeriod ?? null,
-        rowCount: rows.length,
-        truncated: rows.length >= MAX_RESULT_ROWS,
-        rows,
+        rowCount: serializableRows.length,
+        truncated: serializableRows.length >= MAX_RESULT_ROWS,
+        rows: serializableRows,
     };
 }

@@ -218,7 +218,7 @@ export function formatCopilotToolResult(toolName: string, result: unknown): stri
                 const calculation = value as Record<string, unknown>;
                 return `- ${stepId}: ${calculation && typeof calculation.value === "number" ? calculation.value : "Unavailable"}`;
             }),
-        ].join("\\n");
+        ].join("\n");
     }
 
     if (toolName === "run_dynamic_analytics" && Array.isArray(record.rows)) {

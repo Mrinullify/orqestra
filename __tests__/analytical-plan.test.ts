@@ -35,7 +35,7 @@ describe("analyticalPlanSchema", () => {
     });
 
     it("rejects duplicate metric aliases and missing metric columns", () => {
-        const result = analyticalPlanSchema.safeParse({
+        const plan = analyticalPlanSchema.parse({
             dataSourceId: "dataset-1",
             metrics: [
                 { operation: "sum", column: "annual_salary_inr", alias: "total" },
@@ -43,7 +43,10 @@ describe("analyticalPlanSchema", () => {
                 { operation: "average", alias: "average_salary" },
             ],
         });
-        expect(result.success).toBe(false);
+        expect(validateAnalyticalPlanColumns(plan, schema)).toEqual(expect.arrayContaining([
+            "Metric aliases must be unique.",
+            "metrics[2] requires a column for average.",
+        ]));
     });
 
     it("rejects unknown columns and numeric operations on text columns", () => {

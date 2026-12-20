@@ -4,9 +4,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { executeTool } from "@/app/ai/tools";
-import { queryCompanyDataSchema } from "@/app/ai/tools/company-data";
 import { getToolContext } from "@/app/lib/ai/context";
 import { getCopilotDataContext } from "@/app/services/data/data-sources.service";
+import { buildCopilotTablePayload } from "@/app/lib/ai/response-format";
 
 const continuationSchema = z.object({
     dataSourceId: z.string().trim().min(1),
@@ -52,13 +52,11 @@ export async function POST(request: Request) {
             nextOffset: number | null;
         };
 
-        return NextResponse.json({
-            rows: result.rows,
-            totalCount: result.totalCount,
-            offset: result.offset,
-            hasMore: result.hasMore,
-            nextOffset: result.nextOffset,
+        const table = buildCopilotTablePayload("query_company_data", result, {
+            ...parsed.data,
+            offset: result.nextOffset ?? parsed.data.offset,
         });
+        return NextResponse.json({ table });
     } catch (error) {
         console.error("Copilot continuation failed:", error);
         return NextResponse.json({ error: "Unable to load the next page of dataset results." }, { status: 500 });

@@ -106,6 +106,7 @@ function buildMetric(metric: AnalyticalPlan["metrics"][number]): Prisma.Sql {
 export function buildDynamicAnalyticsQuery(
     plan: AnalyticalPlan,
     columnTypes: Map<string, string>,
+    organizationId: string,
 ): Prisma.Sql {
     const selectItems = [
         ...plan.groupBy.map((column) =>
@@ -114,7 +115,7 @@ export function buildDynamicAnalyticsQuery(
         ...plan.metrics.map(buildMetric),
     ];
     const whereParts: Prisma.Sql[] = [
-        Prisma.sql`"organizationId" = ${""}`,
+        Prisma.sql`"organizationId" = ${organizationId}`,
         Prisma.sql`"dataSourceId" = ${plan.dataSourceId}`,
         Prisma.sql`EXISTS (
             SELECT 1 FROM "DataImport" AS active_import
@@ -124,8 +125,6 @@ export function buildDynamicAnalyticsQuery(
         )`,
     ];
 
-    // The organization predicate is replaced by the caller's server-owned value
-    // before this query is executed; the placeholder here is never a client field.
     if (plan.reportingPeriod) {
         whereParts.push(Prisma.sql`EXISTS (
             SELECT 1 FROM "DataImport" AS period_import
@@ -189,24 +188,9 @@ export async function executeDynamicAnalytics(
     await assertReportingPeriodSelection(context, plan.dataSourceId, plan.reportingPeriod);
 
     const columnTypes = new Map(schema.columns.map((column) => [column.name, column.type]));
-    const built = buildDynamicAnalyticsQuery(plan, columnTypes);
-    const query = Prisma.sql`
-        SELECT * FROM (
-            ${built}
-        ) AS analytics_result
-    `;
-    const parsed = validateAnalyticsSelect(query.sql);
+    const scoped = buildDynamicAnalyticsQuery(plan, columnTypes, context.organizationId);
+    const parsed = validateAnalyticsSelect(scoped.sql);
     if (!parsed.ok) throw new Error("Generated analytics query failed SQL safety validation.");
-
-    // Replace the first, server-only organization placeholder with the
-    // authenticated organization ID using a fresh parameterized statement.
-    const executable = buildDynamicAnalyticsQuery(plan, columnTypes);
-    const scoped = Prisma.sql`
-        SELECT ${Prisma.raw("analytics_result.*")}
-        FROM (
-            ${executable}
-        ) AS analytics_result
-    `;
 
     const rows = await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`;

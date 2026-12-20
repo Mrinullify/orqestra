@@ -22,26 +22,7 @@ export const analyticalPlanSchema = z.object({
         direction: z.enum(["asc", "desc"]),
     }).strict()).max(5).default([]),
     limit: z.number().int().min(1).max(100).default(100),
-}).strict().superRefine((plan, ctx) => {
-    const aliases = plan.metrics.map((metric) => metric.alias);
-    if (new Set(aliases).size !== aliases.length) {
-        ctx.addIssue({
-            code: "custom",
-            path: ["metrics"],
-            message: "Metric aliases must be unique.",
-        });
-    }
-    for (const metric of plan.metrics) {
-        if (metric.operation === "count" && metric.column) continue;
-        if (metric.operation !== "count" && !metric.column) {
-            ctx.addIssue({
-                code: "custom",
-                path: ["metrics"],
-                message: `The ${metric.operation} operation requires a column.`,
-            });
-        }
-    }
-});
+}).strict();
 
 export type AnalyticalPlan = z.infer<typeof analyticalPlanSchema>;
 
@@ -60,6 +41,16 @@ export function validateAnalyticalPlanColumns(
     if (plan.dataSourceId !== schema.dataSourceId) {
         errors.push("The plan's dataset does not match the selected dataset.");
         return errors;
+    }
+
+    const aliases = plan.metrics.map((metric) => metric.alias);
+    if (new Set(aliases).size !== aliases.length) {
+        errors.push("Metric aliases must be unique.");
+    }
+    for (const [index, metric] of plan.metrics.entries()) {
+        if (metric.operation !== "count" && !metric.column) {
+            errors.push(`metrics[${index}] requires a column for ${metric.operation}.`);
+        }
     }
 
     const columns = new Map(schema.columns.map((column) => [column.name, column.type]));

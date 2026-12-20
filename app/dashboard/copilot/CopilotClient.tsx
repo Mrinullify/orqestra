@@ -35,6 +35,14 @@ type TablePayload = {
     offset: number;
     hasMore: boolean;
     nextOffset: number | null;
+    continuation?: {
+        dataSourceId: string;
+        search?: string;
+        reportingPeriod?: string;
+        filters?: Array<{ column: string; value: string }>;
+        limit: number;
+        offset: number;
+    };
 };
 
 type ChatResponse = {
@@ -60,6 +68,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
     const [loading, setLoading] = useState(false);
     const [cooldownSeconds, setCooldownSeconds] = useState(0);
     const [retryMessage, setRetryMessage] = useState<string | null>(null);
+    const [loadingMore, setLoadingMore] = useState<string | null>(null);
 
     useEffect(() => {
         if (cooldownSeconds <= 0) return;
@@ -190,6 +199,51 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
         }
     }
 
+    async function loadMore(messageIndex: number, tableIndex: number, table: TablePayload) {
+        if (!table.continuation || loadingMore) return;
+        const key = `${messageIndex}:${tableIndex}`;
+        setLoadingMore(key);
+        try {
+            const response = await fetch("/api/ai/chat/continue", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(table.continuation),
+            });
+            const data = await response.json() as { table?: TablePayload; error?: string };
+            if (!response.ok || !data.table) {
+                throw new Error(data.error ?? "Unable to load more rows.");
+            }
+            setMessages((current) => current.map((message, index) => {
+                if (index !== messageIndex || !message.tables?.[tableIndex]) return message;
+                const updatedTables = [...message.tables];
+                const previous = updatedTables[tableIndex];
+                const next = data.table!;
+                updatedTables[tableIndex] = {
+                    ...previous,
+                    columns: previous.columns.length ? previous.columns : next.columns,
+                    rows: [...previous.rows, ...next.rows],
+                    offset: previous.offset,
+                    totalCount: next.totalCount,
+                    hasMore: next.hasMore,
+                    nextOffset: next.nextOffset,
+                    continuation: next.continuation,
+                };
+                return { ...message, tables: updatedTables };
+            }));
+        } catch (error) {
+            setMessages((current) => [
+                ...current,
+                {
+                    role: "assistant",
+                    content: error instanceof Error ? error.message : "Unable to load more rows.",
+                    transient: true,
+                },
+            ]);
+        } finally {
+            setLoadingMore(null);
+        }
+    }
+
     function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         void sendMessage();
@@ -317,7 +371,16 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                                         </div>
                                         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500">
                                             <span>Showing {table.rows.length ? table.offset + 1 : 0}–{table.offset + table.rows.length} of {table.totalCount}</span>
-                                            {table.hasMore && <span>More rows available · next offset {table.nextOffset}</span>}
+                                            {table.hasMore && table.continuation && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void loadMore(index, tableIndex, table)}
+                                                    disabled={loadingMore !== null}
+                                                    className="rounded-lg border border-zinc-200 px-3 py-2 font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60"
+                                                >
+                                                    {loadingMore === `${index}:${tableIndex}` ? "Loading…" : "Load more rows"}
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 ))}

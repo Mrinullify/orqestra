@@ -91,6 +91,33 @@ describe("Copilot deterministic result formatting", () => {
         expect(message).toContain("Sales: 12");
         expect(message).toContain("Engineering: 8");
     });
+    it("preserves the validated query for a subsequent page", () => {
+        const table = buildCopilotTablePayload("query_company_data", {
+            dataSource: { name: "Employee Roster" },
+            totalCount: 150,
+            rows: [{ rowNumber: 1, data: { employee_name: "Asha" } }],
+            offset: 0,
+            hasMore: true,
+            nextOffset: 100,
+        }, {
+            dataSourceId: "selected-dataset",
+            search: "Asha",
+            reportingPeriod: "Q3 2026",
+            filters: [{ column: "department", value: "Sales" }],
+            limit: 100,
+            offset: 100,
+        });
+
+        expect(table?.continuation).toEqual({
+            dataSourceId: "selected-dataset",
+            search: "Asha",
+            reportingPeriod: "Q3 2026",
+            filters: [{ column: "department", value: "Sales" }],
+            limit: 100,
+            offset: 100,
+        });
+    });
+
 });
 
 

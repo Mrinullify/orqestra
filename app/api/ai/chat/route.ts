@@ -9,7 +9,7 @@ import { getToolContext } from "@/app/lib/ai/context";
 import { ApprovalRequiredError } from "@/app/lib/ai/approvals";
 import { getCopilotDataContext } from "@/app/services/data/data-sources.service";
 import type { ToolContext } from "@/app/lib/ai/types";
-import { buildCopilotTablePayload, formatCopilotToolResult } from "@/app/lib/ai/response-format";
+import { buildCopilotTablePayload, collectBoundedQueryRows, formatCopilotToolResult } from "@/app/lib/ai/response-format";
 
 type ChartPayload = {
     type: "bar";
@@ -277,63 +277,28 @@ export async function POST(request: Request) {
                     && typeof result === "object"
                     && Array.isArray((result as Record<string, unknown>).rows)
                 ) {
-                    const firstPage = result as Record<string, unknown>;
-                    const combinedRows = [...firstPage.rows as unknown[]];
-                    let page = firstPage;
-                    let expectedOffset = typeof firstPage.offset === "number" ? firstPage.offset : 0;
-                    const maxRows = 500;
-                    const pageSize = 100;
-
-                    while (
-                        page.hasMore === true
-                        && combinedRows.length < maxRows
-                        && typeof page.nextOffset === "number"
-                        && page.nextOffset > expectedOffset
-                    ) {
-                        const requestedOffset = page.nextOffset;
-                        let nextPage: Record<string, unknown>;
-                        try {
-                            nextPage = await executeTool(
-                                toolCall.function.name,
-                                {
-                                    ...(rawArgs as Record<string, unknown>),
-                                    limit: Math.min(pageSize, maxRows - combinedRows.length),
-                                    offset: requestedOffset,
-                                },
-                                context,
-                            ) as Record<string, unknown>;
-                        } catch (error) {
-                            console.warn(
-                                `[AI ${context.requestId}] Copilot pagination stopped at offset ${requestedOffset}: ${safeToolError(error)}`,
-                            );
-                            break;
-                        }
-
-                        if (
-                            !Array.isArray(nextPage.rows)
-                            || nextPage.rows.length === 0
-                            || nextPage.offset !== requestedOffset
-                        ) break;
-
-                        const remaining = maxRows - combinedRows.length;
-                        combinedRows.push(...nextPage.rows.slice(0, remaining));
-                        expectedOffset = requestedOffset;
-                        page = nextPage;
-                    }
-
-                    const hasMore = combinedRows.length >= maxRows
-                        ? true
-                        : page.hasMore === true && typeof page.nextOffset === "number"
-                            && page.nextOffset > expectedOffset;
-                    result = {
-                        ...firstPage,
-                        rows: combinedRows,
-                        count: combinedRows.length,
-                        hasMore,
-                        nextOffset: hasMore
-                            ? (combinedRows.length >= maxRows ? expectedOffset + combinedRows.length - (typeof firstPage.offset === "number" ? firstPage.offset : 0) : page.nextOffset)
-                            : null,
-                    };
+                    const firstPage = result as Record<string, unknown> & { rows: unknown[] };
+                    result = await collectBoundedQueryRows(
+                        firstPage,
+                        async (offset, limit) => {
+                            try {
+                                return await executeTool(
+                                    toolCall.function.name,
+                                    {
+                                        ...(rawArgs as Record<string, unknown>),
+                                        limit,
+                                        offset,
+                                    },
+                                    context,
+                                ) as Record<string, unknown> & { rows: unknown[] };
+                            } catch (error) {
+                                console.warn(
+                                    `[AI ${context.requestId}] Copilot pagination stopped at offset ${offset}: ${safeToolError(error)}`,
+                                );
+                                throw error;
+                            }
+                        },
+                    );
                 }
 
                 const table = buildCopilotTablePayload(toolCall.function.name, result);

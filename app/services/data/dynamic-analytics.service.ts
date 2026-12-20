@@ -189,7 +189,7 @@ export async function executeDynamicAnalytics(
 
     const columnTypes = new Map(schema.columns.map((column) => [column.name, column.type]));
     const scoped = buildDynamicAnalyticsQuery(plan, columnTypes, context.organizationId);
-    const parsed = validateAnalyticsSelect(scoped.sql);
+    const parsed = validateAnalyticsSelect(scoped.text);
     if (!parsed.ok) throw new Error("Generated analytics query failed SQL safety validation.");
 
     const rows = await prisma.$transaction(async (tx) => {

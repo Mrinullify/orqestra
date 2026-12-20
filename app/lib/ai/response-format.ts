@@ -76,9 +76,21 @@ export type CopilotTablePayload = {
     offset: number;
     hasMore: boolean;
     nextOffset: number | null;
+    continuation?: {
+        dataSourceId: string;
+        search?: string;
+        reportingPeriod?: string;
+        filters?: Array<{ column: string; value: string }>;
+        limit: number;
+        offset: number;
+    };
 };
 
-export function buildCopilotTablePayload(toolName: string, result: unknown): CopilotTablePayload | null {
+export function buildCopilotTablePayload(
+    toolName: string,
+    result: unknown,
+    continuation?: CopilotTablePayload["continuation"],
+): CopilotTablePayload | null {
     if (!result || typeof result !== "object") return null;
 
     const record = result as Record<string, unknown>;
@@ -122,6 +134,7 @@ export function buildCopilotTablePayload(toolName: string, result: unknown): Cop
         offset: Number(record.offset ?? 0),
         hasMore: record.hasMore === true,
         nextOffset: typeof record.nextOffset === "number" ? record.nextOffset : null,
+        ...(record.hasMore === true && continuation ? { continuation } : {}),
     };
 }
 

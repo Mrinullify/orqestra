@@ -80,17 +80,36 @@ export function validateAnalyticalPlanColumns(
     }
     for (const [index, filter] of plan.filters.entries()) {
         assertColumn(filter.column, `filters[${index}]`);
-        if (["gt", "gte", "lt", "lte"].includes(filter.operator) && columns.has(filter.column)) {
-            const type = columns.get(filter.column);
+        const type = columns.get(filter.column);
+        if (["gt", "gte", "lt", "lte"].includes(filter.operator)) {
             if (type !== "number" && type !== "date") {
                 errors.push(`filters[${index}] requires a numeric or date column; "${filter.column}" is typed ${type}.`);
+            }
+            if (type === "number" && (
+                typeof filter.value !== "number"
+                && (typeof filter.value !== "string" || filter.value.trim() === "" || !Number.isFinite(Number(filter.value)))
+            )) {
+                errors.push(`filters[${index}] requires a finite numeric value.`);
+            }
+        }
+        if (filter.operator === "contains" && type !== "string") {
+            errors.push(`filters[${index}] contains requires a string column.`);
+        }
+        if (filter.operator === "in" && Array.isArray(filter.value) && type === "number") {
+            if (filter.value.some((value) =>
+                typeof value !== "number"
+                && (typeof value !== "string" || value.trim() === "" || !Number.isFinite(Number(value)))
+            )) {
+                errors.push(`filters[${index}] requires finite numeric values.`);
             }
         }
     }
     plan.groupBy.forEach((column, index) => assertColumn(column, `groupBy[${index}]`));
     plan.orderBy.forEach((item, index) => {
         const isMetricAlias = plan.metrics.some((metric) => metric.alias === item.field);
-        if (!isMetricAlias) assertColumn(item.field, `orderBy[${index}]`);
+        if (!isMetricAlias && !plan.groupBy.includes(item.field)) {
+            errors.push(`orderBy[${index}] must reference a selected group-by column or metric alias.`);
+        }
     });
 
     if (plan.reportingPeriod && !schema.availableReportingPeriods.some(

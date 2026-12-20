@@ -72,16 +72,15 @@ export function validateAnalyticalPlanColumns(
     for (const [index, filter] of plan.filters.entries()) {
         assertColumn(filter.column, `filters[${index}]`);
         const type = columns.get(filter.column);
-        if (["gt", "gte", "lt", "lte"].includes(filter.operator)) {
-            if (type !== "number" && type !== "date") {
-                errors.push(`filters[${index}] requires a numeric or date column; "${filter.column}" is typed ${type}.`);
-            }
-            if (type === "number" && (
-                typeof filter.value !== "number"
-                && (typeof filter.value !== "string" || filter.value.trim() === "" || !Number.isFinite(Number(filter.value)))
-            )) {
-                errors.push(`filters[${index}] requires a finite numeric value.`);
-            }
+        if (type === "number" && filter.operator !== "in" && (
+            typeof filter.value !== "number"
+            && (typeof filter.value !== "string" || filter.value.trim() === "" || !Number.isFinite(Number(filter.value)))
+        )) {
+            errors.push(`filters[${index}] requires a finite numeric value.`);
+        }
+        if (["gt", "gte", "lt", "lte"].includes(filter.operator)
+            && type !== "number" && type !== "date") {
+            errors.push(`filters[${index}] requires a numeric or date column; "${filter.column}" is typed ${type}.`);
         }
         if (filter.operator === "contains" && type !== "string") {
             errors.push(`filters[${index}] contains requires a string column.`);

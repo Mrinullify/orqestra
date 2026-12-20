@@ -70,6 +70,7 @@ const AI_READ_ONLY_TOOLS = new Set([
     "list_employees",
     "find_employee",
     "query_company_data",
+    "run_dynamic_analytics",
     "list_data_sources",
     "inspect_data_source",
     "aggregate_company_data",
@@ -101,6 +102,7 @@ Rules:
 - Call list_data_sources only if the server-provided dataset context is empty and you need to discover available sources.
 - Call inspect_data_source only when the required information is genuinely missing from the context below.
 - For broad text lookup, use search.
+- For complex analytical questions that require multiple filters, grouped metrics, or comparative calculations that the existing tools cannot express cleanly, use run_dynamic_analytics. Supply only a structured analytical plan, never raw SQL. Prefer existing aggregate_company_data, group_company_data, and compare_company_data tools for straightforward questions.
 - For unsupported requests, explain what is currently supported.
 - Keep responses concise and useful.
 `.trim();

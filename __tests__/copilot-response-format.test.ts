@@ -1,4 +1,4 @@
-import { buildCopilotTablePayload, formatCopilotToolResult } from "@/app/lib/ai/response-format";
+import { buildCopilotTablePayload, collectBoundedQueryRows, formatCopilotToolResult } from "@/app/lib/ai/response-format";
 
 describe("Copilot deterministic result formatting", () => {
     it("reports the true matching total and visible row range", () => {
@@ -90,5 +90,68 @@ describe("Copilot deterministic result formatting", () => {
         expect(message).toContain("count grouped by department");
         expect(message).toContain("Sales: 12");
         expect(message).toContain("Engineering: 8");
+    });
+});
+
+
+describe("Copilot bounded pagination", () => {
+    it("fetches forward pages and never exceeds the 500-row cap", async () => {
+        const fetchPage = jest.fn(async (offset: number, limit: number) => ({
+            rows: Array.from({ length: limit }, (_, index) => ({ id: offset + index })),
+            offset,
+            totalCount: 620,
+            hasMore: offset + limit < 620,
+            nextOffset: offset + limit < 620 ? offset + limit : null,
+        }));
+
+        const result = await collectBoundedQueryRows({
+            rows: Array.from({ length: 100 }, (_, id) => ({ id })),
+            offset: 0,
+            totalCount: 620,
+            hasMore: true,
+            nextOffset: 100,
+        }, fetchPage);
+
+        expect(result.rows).toHaveLength(500);
+        expect(result.count).toBe(500);
+        expect(result.hasMore).toBe(true);
+        expect(result.nextOffset).toBe(500);
+        expect(fetchPage).toHaveBeenLastCalledWith(400, 100);
+    });
+
+    it("stops when a page does not advance and keeps the rows already fetched", async () => {
+        const result = await collectBoundedQueryRows({
+            rows: [{ id: 1 }],
+            offset: 0,
+            totalCount: 10,
+            hasMore: true,
+            nextOffset: 1,
+        }, async () => ({
+            rows: [{ id: 2 }],
+            offset: 0,
+            totalCount: 10,
+            hasMore: true,
+            nextOffset: 1,
+        }));
+
+        expect(result.rows).toEqual([{ id: 1 }]);
+        expect(result.hasMore).toBe(false);
+        expect(result.nextOffset).toBeNull();
+    });
+
+    it("preserves partial results and continuation when a later page fails", async () => {
+        const result = await collectBoundedQueryRows({
+            rows: [{ id: 1 }],
+            offset: 0,
+            totalCount: 3,
+            hasMore: true,
+            nextOffset: 1,
+        }, async () => {
+            throw new Error("temporary database failure");
+        });
+
+        expect(result.rows).toEqual([{ id: 1 }]);
+        expect(result.hasMore).toBe(true);
+        expect(result.nextOffset).toBe(1);
     });
 });

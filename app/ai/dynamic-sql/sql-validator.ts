@@ -139,5 +139,6 @@ export function validateAnalyticsSelect(sql: string): SqlValidationResult {
     }
 
     if (selectCount < 1) return { ok: false, reason: "No SELECT statement was found." };
+    if (selectCount > 3) return { ok: false, reason: "Query exceeds the supported import-scope subquery limit." };
     return { ok: true, statement: statements[0] };
 }

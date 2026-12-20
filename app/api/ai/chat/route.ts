@@ -305,7 +305,12 @@ export async function POST(request: Request) {
                     && result && typeof result === "object"
                     && (result as Record<string, unknown>).hasMore === true
                     && typeof (result as Record<string, unknown>).nextOffset === "number"
-                    ? { ...(rawArgs as Record<string, unknown>), offset: (result as Record<string, unknown>).nextOffset }
+                    ? {
+                        ...(rawArgs as Record<string, unknown>),
+                        limit: typeof (rawArgs as Record<string, unknown>).limit === "number"
+                            ? (rawArgs as Record<string, unknown>).limit as number : 100,
+                        offset: (result as Record<string, unknown>).nextOffset,
+                    }
                     : undefined;
                 const table = buildCopilotTablePayload(toolCall.function.name, result, continuation);
                 if (table) tables.push(table);

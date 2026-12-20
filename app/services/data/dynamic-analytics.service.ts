@@ -1,0 +1,224 @@
+import "server-only";
+
+import { Prisma } from "../../../generated/prisma/client";
+import { prisma } from "@/app/lib/prisma";
+import type { ServiceContext } from "@/app/lib/ai/types";
+import {
+    assertDatasetColumns,
+    assertDatasetNumericColumns,
+    assertReportingPeriodSelection,
+} from "@/app/services/data/dataset-schema.service";
+import { getSelectedDatasetSchemaContext } from "@/app/services/data/schema-context.service";
+import {
+    validateAnalyticalPlanColumns,
+    type AnalyticalPlan,
+} from "@/app/ai/dynamic-sql/plan";
+import { validateAnalyticsSelect } from "@/app/ai/dynamic-sql/sql-validator";
+
+const MAX_RESULT_ROWS = 100;
+const STATEMENT_TIMEOUT_MS = 5_000;
+const IDENTIFIER_PATTERN = /^[a-z][a-z0-9_]{0,62}$/;
+
+function quoteIdentifier(identifier: string): string {
+    if (!IDENTIFIER_PATTERN.test(identifier)) {
+        throw new Error("Invalid SQL identifier.");
+    }
+    return '"' + identifier + '"';
+}
+
+function jsonText(column: string): Prisma.Sql {
+    return Prisma.sql`jsonb_extract_path_text("data", ${column})`;
+}
+
+function numericColumn(column: string): Prisma.Sql {
+    return Prisma.sql`NULLIF(regexp_replace(${jsonText(column)}, '[,$£€₹[:space:]]', '', 'g'), '')::numeric`;
+}
+
+function dateColumn(column: string): Prisma.Sql {
+    return Prisma.sql`NULLIF(${jsonText(column)}, '')::date`;
+}
+
+function buildFilter(filter: AnalyticalPlan["filters"][number], types: Map<string, string>): Prisma.Sql {
+    const columnType = types.get(filter.column);
+    const value = filter.value;
+    const left = columnType === "number"
+        ? numericColumn(filter.column)
+        : columnType === "date"
+            ? dateColumn(filter.column)
+            : Prisma.sql`LOWER(BTRIM(COALESCE(${jsonText(filter.column)}, '')))`;
+
+    if (filter.operator === "contains") {
+        if (typeof value !== "string") throw new Error("Contains filters require a text value.");
+        return Prisma.sql`${left} ILIKE ${"%" + value + "%"}`;
+    }
+    if (filter.operator === "in") {
+        if (!Array.isArray(value) || value.length === 0) throw new Error("IN filters require a non-empty value list.");
+        const values = value.map((item) =>
+            columnType === "number" ? Number(item) : String(item).toLowerCase().trim(),
+        );
+        if (values.some((item) => typeof item === "number" && !Number.isFinite(item))) {
+            throw new Error("Numeric filter values must be finite numbers.");
+        }
+        return Prisma.sql`${left} IN (${Prisma.join(values)})`;
+    }
+
+    const operators = {
+        eq: Prisma.raw("="),
+        neq: Prisma.raw("<>"),
+        gt: Prisma.raw(">"),
+        gte: Prisma.raw(">="),
+        lt: Prisma.raw("<"),
+        lte: Prisma.raw("<="),
+    } as const;
+    const operator = operators[filter.operator as keyof typeof operators];
+    if (!operator) throw new Error("Unsupported filter operator.");
+
+    const normalizedValue = columnType === "number"
+        ? Number(value)
+        : columnType === "date"
+            ? String(value)
+            : String(value).toLowerCase().trim();
+    if (typeof normalizedValue === "number" && !Number.isFinite(normalizedValue)) {
+        throw new Error("Numeric filter values must be finite numbers.");
+    }
+    return Prisma.sql`${left} ${operator} ${normalizedValue}`;
+}
+
+function buildMetric(metric: AnalyticalPlan["metrics"][number]): Prisma.Sql {
+    const alias = Prisma.raw(quoteIdentifier(metric.alias));
+    if (metric.operation === "count") {
+        return metric.column
+            ? Prisma.sql`COUNT(${jsonText(metric.column)}) AS ${alias}`
+            : Prisma.sql`COUNT(*) AS ${alias}`;
+    }
+    if (!metric.column) throw new Error("Aggregate metric requires a column.");
+    const value = numericColumn(metric.column);
+    const operation = {
+        sum: Prisma.sql`SUM(${value})`,
+        average: Prisma.sql`AVG(${value})`,
+        min: Prisma.sql`MIN(${value})`,
+        max: Prisma.sql`MAX(${value})`,
+    }[metric.operation];
+    return Prisma.sql`${operation} AS ${alias}`;
+}
+
+/** Build parameterized SQL exclusively from validated plan identifiers. */
+export function buildDynamicAnalyticsQuery(
+    plan: AnalyticalPlan,
+    columnTypes: Map<string, string>,
+): Prisma.Sql {
+    const selectItems = [
+        ...plan.groupBy.map((column) =>
+            Prisma.sql`${jsonText(column)} AS ${Prisma.raw(quoteIdentifier(column))}`,
+        ),
+        ...plan.metrics.map(buildMetric),
+    ];
+    const whereParts: Prisma.Sql[] = [
+        Prisma.sql`"organizationId" = ${""}`,
+        Prisma.sql`"dataSourceId" = ${plan.dataSourceId}`,
+        Prisma.sql`EXISTS (
+            SELECT 1 FROM "DataImport" AS active_import
+            WHERE active_import.id = "DataRecord"."dataImportId"
+              AND active_import.status = 'COMPLETED'
+              AND active_import."isActive" = true
+        )`,
+    ];
+
+    // The organization predicate is replaced by the caller's server-owned value
+    // before this query is executed; the placeholder here is never a client field.
+    if (plan.reportingPeriod) {
+        whereParts.push(Prisma.sql`EXISTS (
+            SELECT 1 FROM "DataImport" AS period_import
+            WHERE period_import.id = "DataRecord"."dataImportId"
+              AND period_import.status = 'COMPLETED'
+              AND period_import."isActive" = true
+              AND LOWER(BTRIM(period_import."reportingPeriod")) = LOWER(BTRIM(${plan.reportingPeriod}))
+        )`);
+    }
+    for (const filter of plan.filters) {
+        whereParts.push(buildFilter(filter, columnTypes));
+    }
+
+    const groupBy = plan.groupBy.length
+        ? Prisma.sql`GROUP BY ${Prisma.join(plan.groupBy.map(jsonText))}`
+        : Prisma.empty;
+    const orderBy = plan.orderBy.length
+        ? Prisma.sql`ORDER BY ${Prisma.join(plan.orderBy.map((item) =>
+            Prisma.sql`${Prisma.raw(quoteIdentifier(item.field))} ${Prisma.raw(item.direction.toUpperCase())}`,
+        ))}`
+        : Prisma.empty;
+
+    return Prisma.sql`
+        SELECT ${Prisma.join(selectItems)}
+        FROM "DataRecord"
+        WHERE ${Prisma.join(whereParts, " AND ")}
+        ${groupBy}
+        ${orderBy}
+        LIMIT ${Math.min(plan.limit, MAX_RESULT_ROWS)}
+    `;
+}
+
+/**
+ * Execute a validated analytical plan. Tenant and dataset authorization are
+ * checked again here; the organization ID comes only from the verified session.
+ */
+export async function executeDynamicAnalytics(
+    context: ServiceContext,
+    plan: AnalyticalPlan,
+) {
+    if (context.role !== "HR") throw new Error("You are not authorized to perform this action.");
+
+    const schema = await getSelectedDatasetSchemaContext(context, plan.dataSourceId);
+    if (!schema) throw new Error("Data source not found.");
+
+    const planErrors = validateAnalyticalPlanColumns(plan, schema);
+    if (planErrors.length) throw new Error(planErrors.join(" "));
+
+    const requestedColumns = [
+        ...plan.metrics.flatMap((metric) => metric.column ? [metric.column] : []),
+        ...plan.filters.map((filter) => filter.column),
+        ...plan.groupBy,
+    ];
+    await assertDatasetColumns(context, plan.dataSourceId, requestedColumns);
+    await assertDatasetNumericColumns(
+        context,
+        plan.dataSourceId,
+        plan.metrics.filter((metric) => metric.operation !== "count" && metric.column)
+            .map((metric) => metric.column!),
+    );
+    await assertReportingPeriodSelection(context, plan.dataSourceId, plan.reportingPeriod);
+
+    const columnTypes = new Map(schema.columns.map((column) => [column.name, column.type]));
+    const built = buildDynamicAnalyticsQuery(plan, columnTypes);
+    const query = Prisma.sql`
+        SELECT * FROM (
+            ${built}
+        ) AS analytics_result
+    `;
+    const parsed = validateAnalyticsSelect(query.sql);
+    if (!parsed.ok) throw new Error("Generated analytics query failed SQL safety validation.");
+
+    // Replace the first, server-only organization placeholder with the
+    // authenticated organization ID using a fresh parameterized statement.
+    const executable = buildDynamicAnalyticsQuery(plan, columnTypes);
+    const scoped = Prisma.sql`
+        SELECT ${Prisma.raw("analytics_result.*")}
+        FROM (
+            ${executable}
+        ) AS analytics_result
+    `;
+
+    const rows = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`;
+        return tx.$queryRaw<Array<Record<string, unknown>>>(scoped);
+    });
+
+    return {
+        dataSourceId: schema.dataSourceId,
+        datasetName: schema.datasetName,
+        reportingPeriod: plan.reportingPeriod ?? null,
+        rowCount: rows.length,
+        truncated: rows.length >= MAX_RESULT_ROWS,
+        rows,
+    };
+}

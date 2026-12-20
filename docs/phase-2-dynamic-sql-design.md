@@ -40,3 +40,17 @@ Enable Copilot to answer analytical questions that are awkward to express with t
 - [ ] Add security, semantic, and regression tests before enabling it broadly.
 
 Dynamic SQL must remain unavailable until the parser, execution isolation, and authorization checks are all implemented and tested.
+
+
+## Multi-step analytical orchestration
+
+For questions that require several independent aggregations plus derived comparisons, Copilot can call `run_multi_step_analytics` with a named execution plan.
+
+- Each SQL step has a stable, unique ID and contains the existing structured analytical plan; the model still never supplies SQL.
+- Query steps are bounded to five and run concurrently with `Promise.all`.
+- Results are stored in a server-side registry keyed by step ID, so completion order cannot misassociate results.
+- Calculation steps reference a prior query result by its step ID and selected output alias.
+- Only allowlisted arithmetic operations (add, subtract, multiply, divide) are supported; division by zero and non-finite results fail closed.
+- The executor validates step IDs and references before running queries, and every query still passes through the existing organization-scoped schema validation, SQL AST validation, read-only transaction, statement timeout, and row limit.
+
+The first increment deliberately supports independent SQL query steps followed by derived calculations. It does not yet support SQL steps whose filters dynamically depend on another query's output, arbitrary expressions, or unbounded agent loops. Those capabilities should only be added with explicit typed dependencies and further tests.

@@ -301,15 +301,22 @@ export async function POST(request: Request) {
                     );
                 }
 
+                const continuationArgs = rawArgs as Record<string, unknown>;
+                const continuationResult = result as Record<string, unknown> | null;
                 const continuation = toolCall.function.name === "query_company_data"
-                    && result && typeof result === "object"
-                    && (result as Record<string, unknown>).hasMore === true
-                    && typeof (result as Record<string, unknown>).nextOffset === "number"
+                    && continuationResult?.hasMore === true
+                    && typeof continuationResult.nextOffset === "number"
+                    && typeof continuationArgs.dataSourceId === "string"
                     ? {
-                        ...(rawArgs as Record<string, unknown>),
-                        limit: typeof (rawArgs as Record<string, unknown>).limit === "number"
-                            ? (rawArgs as Record<string, unknown>).limit as number : 100,
-                        offset: (result as Record<string, unknown>).nextOffset,
+                        dataSourceId: continuationArgs.dataSourceId,
+                        ...(typeof continuationArgs.search === "string" ? { search: continuationArgs.search } : {}),
+                        ...(typeof continuationArgs.reportingPeriod === "string"
+                            ? { reportingPeriod: continuationArgs.reportingPeriod } : {}),
+                        ...(Array.isArray(continuationArgs.filters)
+                            ? { filters: continuationArgs.filters as Array<{ column: string; value: string }> }
+                            : {}),
+                        limit: typeof continuationArgs.limit === "number" ? continuationArgs.limit : 100,
+                        offset: continuationResult.nextOffset,
                     }
                     : undefined;
                 const table = buildCopilotTablePayload(toolCall.function.name, result, continuation);

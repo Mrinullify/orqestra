@@ -42,7 +42,10 @@ function isRecord(value: unknown): value is AstNode {
  * model-authored SQL. The query executor must still inject tenant predicates and
  * use a read-only database transaction.
  */
-export function validateAnalyticsSelect(sql: string): SqlValidationResult {
+export function validateAnalyticsSelect(
+    sql: string,
+    allowedOutputAliases: string[] = [],
+): SqlValidationResult {
     if (!sql.trim() || sql.length > 20_000) {
         return { ok: false, reason: "SQL is empty or exceeds the maximum length." };
     }
@@ -66,6 +69,7 @@ export function validateAnalyticsSelect(sql: string): SqlValidationResult {
     const visited = new Set<object>();
     const stack: unknown[] = [statement];
     const tableAliases = new Map<string, string>();
+    const outputAliases = new Set(allowedOutputAliases);
     let selectCount = 0;
     while (stack.length) {
         const current = stack.pop();
@@ -121,7 +125,8 @@ export function validateAnalyticsSelect(sql: string): SqlValidationResult {
                 ? DATA_IMPORT_COLUMNS
                 : DATA_RECORD_COLUMNS;
             if (current.name !== "*" && (
-                typeof current.name !== "string" || !allowedColumns.has(current.name)
+                typeof current.name !== "string"
+                || (!allowedColumns.has(current.name) && !outputAliases.has(current.name))
             )) {
                 return { ok: false, reason: "Query references a column outside the analytics allowlist." };
             }

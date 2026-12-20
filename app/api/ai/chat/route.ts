@@ -280,33 +280,59 @@ export async function POST(request: Request) {
                     const firstPage = result as Record<string, unknown>;
                     const combinedRows = [...firstPage.rows as unknown[]];
                     let page = firstPage;
+                    let expectedOffset = typeof firstPage.offset === "number" ? firstPage.offset : 0;
                     const maxRows = 500;
+                    const pageSize = 100;
 
                     while (
                         page.hasMore === true
                         && combinedRows.length < maxRows
                         && typeof page.nextOffset === "number"
+                        && page.nextOffset > expectedOffset
                     ) {
-                        const nextPage = await executeTool(
-                            toolCall.function.name,
-                            {
-                                ...(rawArgs as Record<string, unknown>),
-                                limit: 100,
-                                offset: page.nextOffset,
-                            },
-                            context,
-                        ) as Record<string, unknown>;
-                        if (!Array.isArray(nextPage.rows) || nextPage.rows.length === 0) break;
-                        combinedRows.push(...nextPage.rows);
+                        const requestedOffset = page.nextOffset;
+                        let nextPage: Record<string, unknown>;
+                        try {
+                            nextPage = await executeTool(
+                                toolCall.function.name,
+                                {
+                                    ...(rawArgs as Record<string, unknown>),
+                                    limit: Math.min(pageSize, maxRows - combinedRows.length),
+                                    offset: requestedOffset,
+                                },
+                                context,
+                            ) as Record<string, unknown>;
+                        } catch (error) {
+                            console.warn(
+                                `[AI ${context.requestId}] Copilot pagination stopped at offset ${requestedOffset}: ${safeToolError(error)}`,
+                            );
+                            break;
+                        }
+
+                        if (
+                            !Array.isArray(nextPage.rows)
+                            || nextPage.rows.length === 0
+                            || nextPage.offset !== requestedOffset
+                        ) break;
+
+                        const remaining = maxRows - combinedRows.length;
+                        combinedRows.push(...nextPage.rows.slice(0, remaining));
+                        expectedOffset = requestedOffset;
                         page = nextPage;
                     }
 
+                    const hasMore = combinedRows.length >= maxRows
+                        ? true
+                        : page.hasMore === true && typeof page.nextOffset === "number"
+                            && page.nextOffset > expectedOffset;
                     result = {
                         ...firstPage,
                         rows: combinedRows,
                         count: combinedRows.length,
-                        hasMore: page.hasMore === true,
-                        nextOffset: page.hasMore === true ? page.nextOffset : null,
+                        hasMore,
+                        nextOffset: hasMore
+                            ? (combinedRows.length >= maxRows ? expectedOffset + combinedRows.length - (typeof firstPage.offset === "number" ? firstPage.offset : 0) : page.nextOffset)
+                            : null,
                     };
                 }
 

@@ -1,4 +1,4 @@
-import { buildDatasetSchemaContext } from "@/app/services/data/schema-context.service";
+import { buildDatasetSchemaContext } from "@/app/services/data/schema-context";
 
 describe("buildDatasetSchemaContext", () => {
     it("returns only schema metadata and excludes imported row data", () => {

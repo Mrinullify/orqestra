@@ -301,7 +301,13 @@ export async function POST(request: Request) {
                     );
                 }
 
-                const table = buildCopilotTablePayload(toolCall.function.name, result);
+                const continuation = toolCall.function.name === "query_company_data"
+                    && result && typeof result === "object"
+                    && (result as Record<string, unknown>).hasMore === true
+                    && typeof (result as Record<string, unknown>).nextOffset === "number"
+                    ? { ...(rawArgs as Record<string, unknown>), offset: (result as Record<string, unknown>).nextOffset }
+                    : undefined;
+                const table = buildCopilotTablePayload(toolCall.function.name, result, continuation);
                 if (table) tables.push(table);
 
                 if (chartRequested && toolCall.function.name === "group_company_data") {

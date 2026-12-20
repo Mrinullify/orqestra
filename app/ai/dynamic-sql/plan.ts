@@ -47,6 +47,12 @@ export function validateAnalyticalPlanColumns(
     if (new Set(aliases).size !== aliases.length) {
         errors.push("Metric aliases must be unique.");
     }
+    if (aliases.some((alias) => plan.groupBy.includes(alias))) {
+        errors.push("Metric aliases cannot duplicate group-by column names.");
+    }
+    if (new Set(plan.groupBy).size !== plan.groupBy.length) {
+        errors.push("Group-by columns must be unique.");
+    }
     for (const [index, metric] of plan.metrics.entries()) {
         if (metric.operation !== "count" && !metric.column) {
             errors.push(`metrics[${index}] requires a column for ${metric.operation}.`);

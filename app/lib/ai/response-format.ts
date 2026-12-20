@@ -1,3 +1,69 @@
+
+type QueryPage = Record<string, unknown> & {
+    rows: unknown[];
+    offset?: number;
+    hasMore?: boolean;
+    nextOffset?: number | null;
+    totalCount?: number;
+    count?: number;
+};
+
+export async function collectBoundedQueryRows(
+    firstPage: QueryPage,
+    fetchPage: (offset: number, limit: number) => Promise<QueryPage>,
+    maxRows = 500,
+    pageSize = 100,
+): Promise<QueryPage> {
+    const initialOffset = typeof firstPage.offset === "number" ? firstPage.offset : 0;
+    const rows = firstPage.rows.slice(0, maxRows);
+    let page = firstPage;
+    let expectedOffset = initialOffset;
+
+    while (
+        page.hasMore === true
+        && rows.length < maxRows
+        && typeof page.nextOffset === "number"
+        && page.nextOffset > expectedOffset
+    ) {
+        const requestedOffset = page.nextOffset;
+        let nextPage: QueryPage;
+        try {
+            nextPage = await fetchPage(requestedOffset, Math.min(pageSize, maxRows - rows.length));
+        } catch {
+            // Keep the rows already retrieved. The returned continuation still
+            // points at the page that failed so the caller can report more data.
+            break;
+        }
+
+        if (
+            !Array.isArray(nextPage.rows)
+            || nextPage.rows.length === 0
+            || nextPage.offset !== requestedOffset
+        ) break;
+
+        rows.push(...nextPage.rows.slice(0, maxRows - rows.length));
+        expectedOffset = requestedOffset;
+        page = nextPage;
+    }
+
+    const totalCount = Number(firstPage.totalCount ?? firstPage.count ?? rows.length);
+    const nextOffset = initialOffset + rows.length;
+    const hasMore = totalCount > nextOffset && (
+        rows.length >= maxRows
+        || (page.hasMore === true
+            && typeof page.nextOffset === "number"
+            && page.nextOffset > expectedOffset)
+    );
+
+    return {
+        ...firstPage,
+        rows,
+        count: rows.length,
+        hasMore,
+        nextOffset: hasMore ? nextOffset : null,
+    };
+}
+
 export type CopilotTablePayload = {
     title: string;
     columns: string[];

@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/copilot-reliable-query-engine
   push:
     branches:
       - main

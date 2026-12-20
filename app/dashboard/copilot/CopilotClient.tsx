@@ -14,6 +14,7 @@ type Message = {
     role: "user" | "assistant";
     content: string;
     chart?: ChartPayload;
+    tables?: TablePayload[];
     transient?: boolean;
     retryable?: boolean;
     excludeFromContext?: boolean;
@@ -26,17 +27,36 @@ type DatasetOption = {
     reportingPeriods: string[];
 };
 
+type TablePayload = {
+    title: string;
+    columns: string[];
+    rows: Array<Record<string, unknown>>;
+    totalCount: number;
+    offset: number;
+    hasMore: boolean;
+    nextOffset: number | null;
+    continuation?: {
+        dataSourceId: string;
+        search?: string;
+        reportingPeriod?: string;
+        filters?: Array<{ column: string; value: string }>;
+        limit: number;
+        offset: number;
+    };
+};
+
 type ChatResponse = {
     message?: string;
     chart?: ChartPayload;
+    tables?: TablePayload[];
     error?: string;
     retryAfterSeconds?: number;
 };
 
 const suggestions = [
-    "Which department has the highest average salary? Show a chart.",
-    "Compare employee count by department with a chart.",
-    "Show the salary distribution and explain any unusual patterns.",
+    "Show all employees belonging to the Sales department.",
+    "How many employees are there in each department?",
+    "What is the average salary by department? Show a chart.",
 ];
 
 export default function CopilotClient({ datasets }: { datasets: DatasetOption[] }) {
@@ -48,6 +68,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
     const [loading, setLoading] = useState(false);
     const [cooldownSeconds, setCooldownSeconds] = useState(0);
     const [retryMessage, setRetryMessage] = useState<string | null>(null);
+    const [loadingMore, setLoadingMore] = useState<string | null>(null);
 
     useEffect(() => {
         if (cooldownSeconds <= 0) return;
@@ -77,12 +98,6 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
 
         setLoading(true);
 
-        // Keep only actual conversation turns. Rate-limit and network errors are UI
-        // notices, not assistant answers, and failed prompts are excluded until retried.
-        const history = messages
-            .filter((item) => !item.transient && !item.excludeFromContext)
-            .map(({ role, content }) => ({ role, content }));
-
         try {
             const response = await fetch("/api/ai/chat", {
                 method: "POST",
@@ -92,7 +107,6 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                 body: JSON.stringify({
                     message: text,
                     dataSourceId: selectedDataSourceId,
-                    messages: history,
                 }),
             });
 
@@ -155,6 +169,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                         role: "assistant",
                         content: data.message ?? "I couldn't generate a response.",
                         ...(data.chart ? { chart: data.chart } : {}),
+                        ...(data.tables?.length ? { tables: data.tables } : {}),
                     },
                 ];
             });
@@ -181,6 +196,51 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
             });
         } finally {
             setLoading(false);
+        }
+    }
+
+    async function loadMore(messageIndex: number, tableIndex: number, table: TablePayload) {
+        if (!table.continuation || loadingMore) return;
+        const key = `${messageIndex}:${tableIndex}`;
+        setLoadingMore(key);
+        try {
+            const response = await fetch("/api/ai/chat/continue", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(table.continuation),
+            });
+            const data = await response.json() as { table?: TablePayload; error?: string };
+            if (!response.ok || !data.table) {
+                throw new Error(data.error ?? "Unable to load more rows.");
+            }
+            setMessages((current) => current.map((message, index) => {
+                if (index !== messageIndex || !message.tables?.[tableIndex]) return message;
+                const updatedTables = [...message.tables];
+                const previous = updatedTables[tableIndex];
+                const next = data.table!;
+                updatedTables[tableIndex] = {
+                    ...previous,
+                    columns: previous.columns.length ? previous.columns : next.columns,
+                    rows: [...previous.rows, ...next.rows],
+                    offset: previous.offset,
+                    totalCount: next.totalCount,
+                    hasMore: next.hasMore,
+                    nextOffset: next.nextOffset,
+                    continuation: next.continuation,
+                };
+                return { ...message, tables: updatedTables };
+            }));
+        } catch (error) {
+            setMessages((current) => [
+                ...current,
+                {
+                    role: "assistant",
+                    content: error instanceof Error ? error.message : "Unable to load more rows.",
+                    transient: true,
+                },
+            ]);
+        } finally {
+            setLoadingMore(null);
         }
     }
 
@@ -240,8 +300,8 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                             How can I help?
                         </h2>
                         <p className="mt-1 max-w-md text-sm text-zinc-500">
-                            Ask about employees in your organization. Copilot will use the
-                            available read-only tools when appropriate.
+                            Ask questions about the selected uploaded dataset. Copilot will query
+                            the actual records and show when a result spans multiple pages.
                         </p>
 
                         <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -286,6 +346,44 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                                             : "Retry previous question"}
                                     </button>
                                 )}
+                                {message.role === "assistant" && message.tables?.map((table, tableIndex) => (
+                                    <div key={tableIndex} className="mt-4 w-full min-w-0 overflow-hidden rounded-xl border border-zinc-200 bg-white text-zinc-800">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3">
+                                            <h3 className="text-sm font-semibold text-zinc-900">{table.title}</h3>
+                                            <span className="text-xs tabular-nums text-zinc-500">{table.totalCount.toLocaleString()} total rows</span>
+                                        </div>
+                                        <div className="max-w-full overflow-x-auto">
+                                            <table className="min-w-full divide-y divide-zinc-200 text-left text-xs">
+                                                <thead className="bg-zinc-50"><tr>
+                                                    {table.columns.map((column) => <th key={column} scope="col" className="whitespace-nowrap px-4 py-3 font-semibold text-zinc-600">{column}</th>)}
+                                                </tr></thead>
+                                                <tbody className="divide-y divide-zinc-100">
+                                                    {table.rows.map((row, rowIndex) => <tr key={rowIndex} className="transition hover:bg-zinc-50">
+                                                        {table.columns.map((column) => {
+                                                            const value = row[column];
+                                                            const display = value === null || value === undefined || value === "" ? "—"
+                                                                : typeof value === "object" ? JSON.stringify(value) : String(value);
+                                                            return <td key={column} className="max-w-[280px] whitespace-nowrap px-4 py-3 text-zinc-700">{display}</td>;
+                                                        })}
+                                                    </tr>)}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500">
+                                            <span>Showing {table.rows.length ? table.offset + 1 : 0}–{table.offset + table.rows.length} of {table.totalCount}</span>
+                                            {table.hasMore && table.continuation && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void loadMore(index, tableIndex, table)}
+                                                    disabled={loadingMore !== null}
+                                                    className="rounded-lg border border-zinc-200 px-3 py-2 font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60"
+                                                >
+                                                    {loadingMore === `${index}:${tableIndex}` ? "Loading…" : "Load more rows"}
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
                                 {message.role === "assistant" && message.chart && (
                                     <div className="mt-4 w-full min-w-[260px] rounded-xl border border-zinc-200 bg-white p-4 text-zinc-800 sm:min-w-[360px]">
                                         <div className="mb-3">
@@ -327,7 +425,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
             <form onSubmit={handleSubmit} className="border-t border-zinc-200 p-4">
                 {cooldownSeconds > 0 && (
                     <p role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                        Groq is rate-limiting requests. You can retry in {cooldownSeconds} second{cooldownSeconds === 1 ? "" : "s"}. Your conversation context is being kept.
+                        Groq is rate-limiting requests. You can retry in {cooldownSeconds} second{cooldownSeconds === 1 ? "" : "s"}. Your question can be retried without losing the selected dataset.
                     </p>
                 )}
                 <div className="flex gap-3">
@@ -348,7 +446,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                 </div>
                 <p className="mt-2 text-xs text-zinc-400">
                     Ask natural-language questions, compare groups, and request charts from your company data.
-                    Conversation context includes recent successful turns; refresh the page to start a new chat.
+                    Each question is analysed independently against the selected dataset.
                 </p>
             </form>
         </div>

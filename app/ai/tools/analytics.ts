@@ -42,7 +42,8 @@ export const compareCompanyDataSchema = z.object({
     value: z.number(),
     filters: z.array(filterSchema).max(10).optional(),
     reportingPeriod: z.string().trim().min(1).max(80).optional(),
-    limit: z.number().int().min(1).max(100).default(20),
+    limit: z.number().int().min(1).max(100).default(100),
+    offset: z.number().int().min(0).max(100000).default(0),
 }).strict();
 
 type CompareCompanyDataInput = z.infer<typeof compareCompanyDataSchema>;
@@ -64,7 +65,7 @@ export const groupCompanyDataSchema = z.object({
     metricColumn: z.string().min(1).optional(),
     filters: z.array(filterSchema).max(10).optional(),
     reportingPeriod: z.string().trim().min(1).max(80).optional(),
-    limit: z.number().int().min(1).max(100).default(20),
+    limit: z.number().int().min(1).max(100).default(100),
 }).strict();
 
 type GroupCompanyDataInput = z.infer<typeof groupCompanyDataSchema>;

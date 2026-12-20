@@ -2,13 +2,12 @@ import "server-only";
 
 import { parse, type Statement } from "pgsql-ast-parser";
 
-const ALLOWED_TABLE = "DataRecord";
-const ALLOWED_COLUMNS = new Set([
-    "organizationId",
-    "dataSourceId",
-    "dataImportId",
-    "rowNumber",
-    "data",
+const ALLOWED_TABLES = new Set(["DataRecord", "DataImport"]);
+const DATA_RECORD_COLUMNS = new Set([
+    "organizationId", "dataSourceId", "dataImportId", "rowNumber", "data",
+]);
+const DATA_IMPORT_COLUMNS = new Set([
+    "id", "status", "isActive", "reportingPeriod",
 ]);
 const ALLOWED_FUNCTIONS = new Set([
     "count",
@@ -63,24 +62,10 @@ export function validateAnalyticsSelect(sql: string): SqlValidationResult {
         return { ok: false, reason: "Only a SELECT statement is allowed." };
     }
 
-    const from = statement.from;
-    if (!Array.isArray(from) || from.length !== 1 || !isRecord(from[0])) {
-        return { ok: false, reason: "Query must read from exactly one approved table." };
-    }
-
-    const source = from[0];
-    if (source.type !== "table" || !isRecord(source.name)) {
-        return { ok: false, reason: "Subqueries, table functions, and derived tables are not allowed." };
-    }
-    if (source.name.name !== ALLOWED_TABLE || source.name.schema) {
-        return { ok: false, reason: "Query references a table outside the analytics allowlist." };
-    }
-    if (source.join || source.lateral) {
-        return { ok: false, reason: "Joins and lateral sources are not allowed in this query mode." };
-    }
-
     const visited = new Set<object>();
     const stack: unknown[] = [statement];
+    const tableAliases = new Map<string, string>();
+    let selectCount = 0;
     while (stack.length) {
         const current = stack.pop();
         if (Array.isArray(current)) {
@@ -93,9 +78,29 @@ export function validateAnalyticsSelect(sql: string): SqlValidationResult {
 
         if (current.type === "with" || current.type === "with recursive"
             || current.type === "union" || current.type === "union all"
-            || current.type === "statement" || current.type === "array select"
-            || current.type === "values") {
-            return { ok: false, reason: "CTEs, set operations, subqueries, and VALUES are not allowed." };
+            || current.type === "array select" || current.type === "values") {
+            return { ok: false, reason: "CTEs, set operations, nested array queries, and VALUES are not allowed." };
+        }
+        if (current.type === "select") {
+            selectCount++;
+            if (!Array.isArray(current.from) || current.from.length !== 1 || !isRecord(current.from[0])) {
+                return { ok: false, reason: "Each SELECT must read from exactly one approved table." };
+            }
+            const table = current.from[0];
+            if (table.type !== "table" || !isRecord(table.name)
+                || typeof table.name.name !== "string"
+                || !ALLOWED_TABLES.has(table.name.name)
+                || table.name.schema || table.join || table.lateral) {
+                return { ok: false, reason: "Query references an unapproved table, join, or derived source." };
+            }
+            if (selectCount === 1 && table.name.name !== "DataRecord") {
+                return { ok: false, reason: "The outer query must read from DataRecord." };
+            }
+            if (selectCount > 1 && table.name.name !== "DataImport") {
+                return { ok: false, reason: "Nested queries may only scope active DataImport records." };
+            }
+            if (typeof table.name.alias === "string") tableAliases.set(table.name.alias, table.name.name);
+            tableAliases.set(table.name.name, table.name.name);
         }
         if (current.type === "call") {
             const fn = current.function;
@@ -108,12 +113,18 @@ export function validateAnalyticsSelect(sql: string): SqlValidationResult {
             }
         }
         if (current.type === "ref") {
+            const sourceName = isRecord(current.table) && typeof current.table.name === "string"
+                ? tableAliases.get(current.table.name)
+                : undefined;
+            const allowedColumns = sourceName === "DataImport"
+                ? DATA_IMPORT_COLUMNS
+                : DATA_RECORD_COLUMNS;
             if (current.name !== "*" && (
-                typeof current.name !== "string" || !ALLOWED_COLUMNS.has(current.name)
+                typeof current.name !== "string" || !allowedColumns.has(current.name)
             )) {
                 return { ok: false, reason: "Query references a column outside the analytics allowlist." };
             }
-            if (isRecord(current.table) && current.table.name !== ALLOWED_TABLE) {
+            if (isRecord(current.table) && !sourceName) {
                 return { ok: false, reason: "Query references an unapproved table alias." };
             }
         }
@@ -126,5 +137,6 @@ export function validateAnalyticsSelect(sql: string): SqlValidationResult {
         }
     }
 
+    if (selectCount < 1) return { ok: false, reason: "No SELECT statement was found." };
     return { ok: true, statement: statements[0] };
 }

@@ -1,10 +1,11 @@
 import "server-only";
 
 import type { ToolDefinition } from "@/app/lib/ai/types";
+import { z } from "zod";
 import { analyticalPlanSchema } from "@/app/ai/dynamic-sql/plan";
 import { executeDynamicAnalytics } from "@/app/services/data/dynamic-analytics.service";
 
-type DynamicAnalyticsInput = typeof analyticalPlanSchema._output;
+type DynamicAnalyticsInput = z.infer<typeof analyticalPlanSchema>;
 
 export const dynamicAnalyticsTool: ToolDefinition<typeof analyticalPlanSchema> = {
     name: "run_dynamic_analytics",

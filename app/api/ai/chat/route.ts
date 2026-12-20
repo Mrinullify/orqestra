@@ -71,6 +71,7 @@ const AI_READ_ONLY_TOOLS = new Set([
     "find_employee",
     "query_company_data",
     "run_dynamic_analytics",
+    "run_multi_step_analytics",
     "list_data_sources",
     "inspect_data_source",
     "aggregate_company_data",
@@ -102,7 +103,7 @@ Rules:
 - Call list_data_sources only if the server-provided dataset context is empty and you need to discover available sources.
 - Call inspect_data_source only when the required information is genuinely missing from the context below.
 - For broad text lookup, use search.
-- For complex analytical questions that require multiple filters, grouped metrics, or comparative calculations that the existing tools cannot express cleanly, use run_dynamic_analytics. Supply only a structured analytical plan, never raw SQL. Prefer existing aggregate_company_data, group_company_data, and compare_company_data tools for straightforward questions.
+- For a complex analytical question that requires multiple independent SQL queries and a combined calculation or comparison, use run_multi_step_analytics. Give every query a unique descriptive step ID, place all query steps before calculation steps, and make calculation steps reference the exact query step IDs and output aliases. The tool runs independent SQL steps concurrently and returns results keyed by step ID. Supply structured analytical plans, never raw SQL. For a single complex query, use run_dynamic_analytics. Prefer existing aggregate_company_data, group_company_data, and compare_company_data tools for straightforward questions.
 - For unsupported requests, explain what is currently supported.
 - Keep responses concise and useful.
 `.trim();

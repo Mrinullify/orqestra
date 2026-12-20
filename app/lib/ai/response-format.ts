@@ -133,20 +133,6 @@ export function buildCopilotTablePayload(
         };
     }
 
-    if (toolName === "run_multi_step_analytics" && record.results && typeof record.results === "object") {
-        const results = record.results as Record<string, unknown>;
-        return [
-            "Completed multi-step analytics:",
-            ...Object.entries(results).map(([stepId, value]) => {
-                if (value && typeof value === "object" && "rows" in value && Array.isArray((value as { rows: unknown }).rows)) {
-                    return `- ${stepId}: ${JSON.stringify((value as { rows: unknown[] }).rows)}`;
-                }
-                const calculation = value as Record<string, unknown>;
-                return `- ${stepId}: ${calculation && typeof calculation.value === "number" ? calculation.value : "Unavailable"}`;
-            }),
-        ].join("\\n");
-    }
-
     if (toolName === "run_dynamic_analytics" && Array.isArray(record.rows)) {
         const rows = record.rows as Array<Record<string, unknown>>;
         const columns = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
@@ -219,6 +205,20 @@ export function formatCopilotToolResult(toolName: string, result: unknown): stri
         const metric = typeof record.metricColumn === "string" ? ` of ${record.metricColumn}` : "";
         return [`${operation}${metric} grouped by ${groupBy}${sourceLabel}:`,
             ...(record.groups as Array<Record<string, unknown>>).map((group) => `- ${group.groupValue ?? "(Not specified)"}: ${group.value}`)].join("\n");
+    }
+
+    if (toolName === "run_multi_step_analytics" && record.results && typeof record.results === "object") {
+        const results = record.results as Record<string, unknown>;
+        return [
+            "Completed multi-step analytics:",
+            ...Object.entries(results).map(([stepId, value]) => {
+                if (value && typeof value === "object" && "rows" in value && Array.isArray((value as { rows: unknown }).rows)) {
+                    return `- ${stepId}: ${JSON.stringify((value as { rows: unknown[] }).rows)}`;
+                }
+                const calculation = value as Record<string, unknown>;
+                return `- ${stepId}: ${calculation && typeof calculation.value === "number" ? calculation.value : "Unavailable"}`;
+            }),
+        ].join("\\n");
     }
 
     if (toolName === "run_dynamic_analytics" && Array.isArray(record.rows)) {

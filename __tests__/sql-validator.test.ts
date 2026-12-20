@@ -8,6 +8,12 @@ describe("validateAnalyticsSelect", () => {
         expect(result.ok).toBe(true);
     });
 
+    it("allows only explicitly supplied output aliases in ordering", () => {
+        const sql = 'SELECT COUNT(*) AS employee_count FROM "DataRecord" ORDER BY employee_count DESC';
+        expect(validateAnalyticsSelect(sql, ["employee_count"]).ok).toBe(true);
+        expect(validateAnalyticsSelect(sql).ok).toBe(false);
+    });
+
     it("rejects multiple statements", () => {
         const result = validateAnalyticsSelect(
             'SELECT COUNT(*) FROM "DataRecord"; DELETE FROM "DataRecord"',

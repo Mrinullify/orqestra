@@ -23,6 +23,7 @@ const ALLOWED_FUNCTIONS = new Set([
     "jsonb_extract_path_text",
     "regexp_replace",
     "date_trunc",
+    "exists",
 ]);
 
 export type SqlValidationResult =

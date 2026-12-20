@@ -18,6 +18,7 @@ export async function collectBoundedQueryRows(
     const rows = firstPage.rows.slice(0, maxRows);
     let page = firstPage;
     let expectedOffset = initialOffset;
+    let invalidContinuation = false;
 
     while (
         page.hasMore === true
@@ -39,7 +40,10 @@ export async function collectBoundedQueryRows(
             !Array.isArray(nextPage.rows)
             || nextPage.rows.length === 0
             || nextPage.offset !== requestedOffset
-        ) break;
+        ) {
+            invalidContinuation = true;
+            break;
+        }
 
         rows.push(...nextPage.rows.slice(0, maxRows - rows.length));
         expectedOffset = requestedOffset;
@@ -48,7 +52,7 @@ export async function collectBoundedQueryRows(
 
     const totalCount = Number(firstPage.totalCount ?? firstPage.count ?? rows.length);
     const nextOffset = initialOffset + rows.length;
-    const hasMore = totalCount > nextOffset && (
+    const hasMore = !invalidContinuation && totalCount > nextOffset && (
         rows.length >= maxRows
         || (page.hasMore === true
             && typeof page.nextOffset === "number"

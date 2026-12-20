@@ -193,7 +193,10 @@ export async function executeDynamicAnalytics(
     if (!parsed.ok) throw new Error("Generated analytics query failed SQL safety validation.");
 
     const rows = await prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`;
+        // The transaction is read-only at the PostgreSQL level; the timeout is
+        // scoped to this transaction and cannot leak to pooled connections.
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        await tx.$executeRaw`SET LOCAL statement_timeout = '5000ms'`;
         return tx.$queryRaw<Array<Record<string, unknown>>>(scoped);
     });
 

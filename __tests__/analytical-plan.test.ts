@@ -18,6 +18,10 @@ const schema: DatasetSchemaContext = {
 };
 
 describe("analyticalPlanSchema", () => {
+    it("can be exposed to the LLM as JSON Schema", () => {
+        expect(() => analyticalPlanSchema.toJSONSchema()).not.toThrow();
+    });
+
     it("accepts a valid multi-metric grouped plan", () => {
         const plan = analyticalPlanSchema.parse({
             dataSourceId: "dataset-1",

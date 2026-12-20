@@ -102,6 +102,8 @@ export async function executeMultiStepAnalytics(
                 if (right === 0) throw new Error(`Calculation "${step.id}" cannot divide by zero.`);
                 value = left / right;
                 break;
+            default:
+                throw new Error(`Calculation "${step.id}" uses an unsupported operation.`);
         }
         if (!Number.isFinite(value)) throw new Error(`Calculation "${step.id}" produced a non-finite result.`);
         results[step.id] = {

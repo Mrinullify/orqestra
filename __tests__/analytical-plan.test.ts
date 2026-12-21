@@ -1,0 +1,88 @@
+import {
+    analyticalPlanSchema,
+    validateAnalyticalPlanColumns,
+} from "@/app/ai/dynamic-sql/plan";
+import type { DatasetSchemaContext } from "@/app/services/data/schema-context.service";
+
+const schema: DatasetSchemaContext = {
+    dataSourceId: "dataset-1",
+    datasetName: "Employee Roster",
+    periodMode: "SNAPSHOT",
+    activeImportCount: 2,
+    availableReportingPeriods: ["Q2 2026", "Q3 2026"],
+    columns: [
+        { name: "department", type: "string" },
+        { name: "annual_salary_inr", type: "number" },
+        { name: "joining_date", type: "date" },
+    ],
+};
+
+describe("analyticalPlanSchema", () => {
+    it("can be exposed to the LLM as JSON Schema", () => {
+        expect(() => analyticalPlanSchema.toJSONSchema()).not.toThrow();
+    });
+
+    it("accepts a valid multi-metric grouped plan", () => {
+        const plan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            reportingPeriod: "Q3 2026",
+            metrics: [
+                { operation: "count", alias: "employee_count" },
+                { operation: "average", column: "annual_salary_inr", alias: "average_salary" },
+            ],
+            groupBy: ["department"],
+            filters: [],
+            orderBy: [{ field: "average_salary", direction: "desc" }],
+            limit: 50,
+        });
+        expect(validateAnalyticalPlanColumns(plan, schema)).toEqual([]);
+    });
+
+    it("rejects duplicate metric aliases and missing metric columns", () => {
+        const plan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [
+                { operation: "sum", column: "annual_salary_inr", alias: "total" },
+                { operation: "count", alias: "total" },
+                { operation: "average", alias: "average_salary" },
+            ],
+        });
+        expect(validateAnalyticalPlanColumns(plan, schema)).toEqual(expect.arrayContaining([
+            "Metric aliases must be unique.",
+            "metrics[2] requires a column for average.",
+        ]));
+    });
+
+    it("rejects unknown columns and numeric operations on text columns", () => {
+        const plan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "sum", column: "department", alias: "total" }],
+            groupBy: ["not_a_column"],
+        });
+        expect(validateAnalyticalPlanColumns(plan, schema)).toEqual(expect.arrayContaining([
+            expect.stringContaining('requires a numeric column'),
+            expect.stringContaining('unavailable column "not_a_column"'),
+        ]));
+    });
+
+    it("requires a period for multi-import snapshot datasets", () => {
+        const plan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+        });
+        expect(validateAnalyticalPlanColumns(plan, schema)).toContain(
+            "A reporting period is required for snapshot datasets with multiple active imports.",
+        );
+    });
+
+    it("rejects a reporting period that is not in the selected dataset", () => {
+        const plan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            reportingPeriod: "Q4 2026",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+        });
+        expect(validateAnalyticalPlanColumns(plan, schema)).toContain(
+            "The requested reporting period is not available for the selected dataset.",
+        );
+    });
+});

@@ -113,6 +113,41 @@ export function buildCopilotTablePayload(
         };
     }
 
+    if (toolName === "run_multi_step_analytics" && record.results && typeof record.results === "object") {
+        const results = record.results as Record<string, unknown>;
+        const rows = Object.entries(results).map(([stepId, value]) => {
+            if (value && typeof value === "object" && "rows" in value && Array.isArray((value as { rows: unknown }).rows)) {
+                return { step: stepId, result: JSON.stringify((value as { rows: unknown[] }).rows) };
+            }
+            const calculation = value as Record<string, unknown>;
+            return { step: stepId, result: calculation && typeof calculation.value === "number" ? calculation.value : "Unavailable" };
+        });
+        return {
+            title: "Multi-step analytical results",
+            columns: ["Step", "Result"],
+            rows,
+            totalCount: rows.length,
+            offset: 0,
+            hasMore: false,
+            nextOffset: null,
+        };
+    }
+
+    if (toolName === "run_dynamic_analytics" && Array.isArray(record.rows)) {
+        const rows = record.rows as Array<Record<string, unknown>>;
+        const columns = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
+        if (!columns.length) return null;
+        return {
+            title: `Analytical results · ${String(record.datasetName ?? "Selected dataset")}`,
+            columns,
+            rows,
+            totalCount: Number(record.rowCount ?? rows.length),
+            offset: 0,
+            hasMore: false,
+            nextOffset: null,
+        };
+    }
+
     if ((toolName !== "query_company_data" && toolName !== "compare_company_data")
         || !Array.isArray(record.rows)) return null;
     const source = record.dataSource && typeof record.dataSource === "object"
@@ -170,6 +205,26 @@ export function formatCopilotToolResult(toolName: string, result: unknown): stri
         const metric = typeof record.metricColumn === "string" ? ` of ${record.metricColumn}` : "";
         return [`${operation}${metric} grouped by ${groupBy}${sourceLabel}:`,
             ...(record.groups as Array<Record<string, unknown>>).map((group) => `- ${group.groupValue ?? "(Not specified)"}: ${group.value}`)].join("\n");
+    }
+
+    if (toolName === "run_multi_step_analytics" && record.results && typeof record.results === "object") {
+        const results = record.results as Record<string, unknown>;
+        return [
+            "Completed multi-step analytics:",
+            ...Object.entries(results).map(([stepId, value]) => {
+                if (value && typeof value === "object" && "rows" in value && Array.isArray((value as { rows: unknown }).rows)) {
+                    return `- ${stepId}: ${JSON.stringify((value as { rows: unknown[] }).rows)}`;
+                }
+                const calculation = value as Record<string, unknown>;
+                return `- ${stepId}: ${calculation && typeof calculation.value === "number" ? calculation.value : "Unavailable"}`;
+            }),
+        ].join("\n");
+    }
+
+    if (toolName === "run_dynamic_analytics" && Array.isArray(record.rows)) {
+        const rows = record.rows as Array<Record<string, unknown>>;
+        const heading = `Calculated ${rows.length} analytical result row(s) from "${String(record.datasetName ?? "the selected dataset")}"${record.reportingPeriod ? ` for ${String(record.reportingPeriod)}` : ""}.`;
+        return [heading, record.truncated === true ? "Results were capped at the 100-row safety limit." : ""].filter(Boolean).join("\n");
     }
 
     if (toolName === "find_employee" || toolName === "list_employees") return JSON.stringify(record, null, 2);

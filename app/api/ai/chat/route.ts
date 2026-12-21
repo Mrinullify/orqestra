@@ -7,7 +7,7 @@ import { generateResponse, LlmConnectionError, LlmRateLimitError, type LlmMessag
 import { toolRegistry, executeTool } from "@/app/ai/tools";
 import { getToolContext } from "@/app/lib/ai/context";
 import { ApprovalRequiredError } from "@/app/lib/ai/approvals";
-import { getCopilotDataContext } from "@/app/services/data/data-sources.service";
+import { getSelectedDatasetSchemaContext } from "@/app/services/data/schema-context.service";
 import type { ToolContext } from "@/app/lib/ai/types";
 import { buildCopilotTablePayload, collectBoundedQueryRows, formatCopilotToolResult } from "@/app/lib/ai/response-format";
 
@@ -70,6 +70,8 @@ const AI_READ_ONLY_TOOLS = new Set([
     "list_employees",
     "find_employee",
     "query_company_data",
+    "run_dynamic_analytics",
+    "run_multi_step_analytics",
     "list_data_sources",
     "inspect_data_source",
     "aggregate_company_data",
@@ -97,10 +99,11 @@ Rules:
 - For questions asking which datasets/files are available, answer directly from the server-provided dataset context.
 - When you need the columns or structure of a specific dataset, use inspect_data_source after identifying its dataSourceId.
 - Use query_company_data to retrieve actual rows or answer non-aggregate questions about values in uploaded data.
-- The available dataset context below contains ONLY the dataset selected by the user in the Copilot interface. Use its exact id as dataSourceId for every company-data tool call. Never choose another dataset, invent an ID, or mix datasets. Use the exact column names and reporting periods shown in the selected dataset context. A logical dataset can contain multiple imports with the same schema. When a question refers to a specific period, pass the exact reportingPeriod shown in context to the query or analytics tool. Do NOT call list_data_sources or inspect_data_source just to rediscover information already shown here.
+- The available dataset context below contains ONLY the dataset selected by the user in the Copilot interface. Use its exact id as dataSourceId for every company-data tool call. Never choose another dataset, invent an ID, or mix datasets. Use only the exact column names and types shown in the schema context. A column typed mixed, string, or unknown must not be treated as numeric. Use only reporting periods listed in availableReportingPeriods. A logical dataset can contain multiple imports with the same schema. When a question refers to a specific period, pass the exact reportingPeriod shown in context to the query or analytics tool. Do NOT call list_data_sources or inspect_data_source just to rediscover information already shown here.
 - Call list_data_sources only if the server-provided dataset context is empty and you need to discover available sources.
 - Call inspect_data_source only when the required information is genuinely missing from the context below.
 - For broad text lookup, use search.
+- For a complex analytical question that requires multiple independent SQL queries and a combined calculation or comparison, use run_multi_step_analytics. Give every query a unique descriptive step ID, place all query steps before calculation steps, and make calculation steps reference the exact query step IDs and output aliases. The tool runs independent SQL steps concurrently and returns results keyed by step ID. Supply structured analytical plans, never raw SQL. For a single complex query, use run_dynamic_analytics. Prefer existing aggregate_company_data, group_company_data, and compare_company_data tools for straightforward questions.
 - For unsupported requests, explain what is currently supported.
 - Keep responses concise and useful.
 `.trim();
@@ -191,21 +194,21 @@ export async function POST(request: Request) {
     try {
         // Fetch compact organization-scoped dataset metadata once so the model
         // doesn't spend separate LLM rounds listing and inspecting the same source.
-        const availableDatasets = await getCopilotDataContext(context);
-        const selectedDataset = availableDatasets.find(
-            (dataset) => dataset.id === parsed.data.dataSourceId,
+        const selectedDatasetSchema = await getSelectedDatasetSchemaContext(
+            context,
+            parsed.data.dataSourceId,
         );
 
-        if (!selectedDataset) {
+        if (!selectedDatasetSchema) {
             return NextResponse.json(
                 { error: "The selected dataset is unavailable. Refresh Copilot and choose an active dataset." },
                 { status: 400 },
             );
         }
 
-        // Only expose the dataset explicitly selected in the Copilot UI. This
-        // prevents the model from mixing similarly shaped datasets or periods.
-        const datasetContextText = JSON.stringify([selectedDataset]);
+        // Expose only the selected dataset's compact schema contract. Employee
+        // rows and import operational metadata remain in PostgreSQL.
+        const datasetContextText = JSON.stringify([selectedDatasetSchema]);
 
         const roleInstruction = context.role === "HR"
             ? ""

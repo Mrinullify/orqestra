@@ -151,3 +151,52 @@ export async function assertDatasetNumericColumns(
         }
     }
 }
+
+
+/**
+ * Resolve and validate columns supported by MIN/MAX. These operations can
+ * compare numeric values and dates; SUM/AVG remain numeric-only.
+ * Legacy datasets without type metadata retain the numeric fallback.
+ */
+export async function assertDatasetMinMaxColumns(
+    context: ServiceContext,
+    dataSourceId: string,
+    requestedColumns: string[],
+): Promise<Record<string, string>> {
+    if (!requestedColumns.length) return {};
+
+    const source = await prisma.dataSource.findFirst({
+        where: {
+            id: dataSourceId,
+            organizationId: context.organizationId,
+        },
+        select: { schema: true },
+    });
+
+    if (!source) throw new Error("Data source not found.");
+
+    const schema = source.schema;
+    if (!schema || typeof schema !== "object" || Array.isArray(schema)) {
+        return {};
+    }
+
+    const rawTypes = (schema as Record<string, unknown>).types;
+    if (!rawTypes || typeof rawTypes !== "object" || Array.isArray(rawTypes)) {
+        return {};
+    }
+
+    const types = rawTypes as Record<string, unknown>;
+    const resolved: Record<string, string> = {};
+
+    for (const column of requestedColumns) {
+        const type = types[column];
+        if (type !== undefined && type !== "number" && type !== "date") {
+            throw new Error(
+                `Column "${column}" is typed as ${String(type)} in this dataset. MIN/MAX require a numeric or date column.`,
+            );
+        }
+        if (typeof type === "string") resolved[column] = type;
+    }
+
+    return resolved;
+}

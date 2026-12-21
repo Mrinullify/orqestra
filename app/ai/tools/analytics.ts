@@ -62,7 +62,7 @@ export const groupCompanyDataSchema = z.object({
     dataSourceId: z.string().min(1),
     groupBy: z.string().min(1),
     operation: z.enum(["count", "sum", "average", "min", "max"]),
-    metricColumn: z.string().min(1).optional(),
+    metricColumn: z.string().min(1).nullable().optional(),
     filters: z.array(filterSchema).max(10).optional(),
     reportingPeriod: z.string().trim().min(1).max(80).optional(),
     limit: z.number().int().min(1).max(100).default(100),
@@ -73,9 +73,12 @@ type GroupCompanyDataInput = z.infer<typeof groupCompanyDataSchema>;
 export const groupCompanyDataTool: ToolDefinition<typeof groupCompanyDataSchema> = {
     name: "group_company_data",
     description:
-        "Group one uploaded company dataset by a column such as department and calculate count, sum, average, min, or max. For count, metricColumn is not needed. For other operations, provide a numeric metricColumn such as salary. Use reportingPeriod to scope results to a particular uploaded period. Results are calculated in PostgreSQL and ordered by the aggregate descending.",
+        "Group one uploaded company dataset by a column such as department and calculate count, sum, average, min, or max. For count, omit metricColumn or pass null; it is not needed. For other operations, provide a numeric metricColumn such as salary. Use reportingPeriod to scope results to a particular uploaded period. Results are calculated in PostgreSQL and ordered by the aggregate descending.",
     inputSchema: groupCompanyDataSchema,
     allowedRoles: ["HR"],
     execute: async (input: GroupCompanyDataInput, context) =>
-        groupCompanyData(context, input),
+        groupCompanyData(context, {
+            ...input,
+            metricColumn: input.metricColumn ?? undefined,
+        }),
 };

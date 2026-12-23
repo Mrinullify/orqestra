@@ -1,0 +1,149 @@
+import "server-only";
+
+import { z } from "zod";
+import type { ToolDefinition, ToolContext } from "@/app/lib/ai/types";
+import { queryCompanyData } from "@/app/services/data/query-data.service";
+import {
+    calculateCohortRetention,
+    calculatePearsonCorrelation,
+    joinDatasetRows,
+    reconstructHeadcount,
+} from "@/app/ai/analytics/advanced-analytics";
+
+const baseSchema = z.object({
+    dataSourceId: z.string().min(1),
+    reportingPeriod: z.string().trim().min(1).max(80).optional(),
+});
+const schema = z.discriminatedUnion("operation", [
+    baseSchema.extend({
+        operation: z.literal("cohort_retention"),
+        employeeIdColumn: z.string().min(1),
+        hireDateColumn: z.string().min(1),
+        exitDateColumn: z.string().min(1),
+        cohortStart: z.string().date(),
+        cohortEnd: z.string().date(),
+        asOfDate: z.string().date(),
+        followUpDays: z.number().int().min(1).max(3650),
+    }).strict(),
+    baseSchema.extend({
+        operation: z.literal("historical_headcount"),
+        employeeIdColumn: z.string().min(1),
+        hireDateColumn: z.string().min(1),
+        exitDateColumn: z.string().min(1),
+        asOfDate: z.string().date(),
+    }).strict(),
+    baseSchema.extend({
+        operation: z.literal("correlation"),
+        xColumn: z.string().min(1),
+        yColumn: z.string().min(1),
+    }).strict(),
+    baseSchema.extend({
+        operation: z.literal("cross_dataset_join"),
+        rightDataSourceId: z.string().min(1),
+        rightReportingPeriod: z.string().trim().min(1).max(80).optional(),
+        joinKey: z.string().min(1),
+    }).strict(),
+]);
+
+type AdvancedInput = z.infer<typeof schema>;
+const MAX_ROWS = 10_000;
+
+async function readDatasetRows(context: ToolContext, dataSourceId: string, reportingPeriod?: string) {
+    const rows: Array<Record<string, unknown>> = [];
+    let offset = 0;
+    let totalCount = 0;
+    while (true) {
+        const page = await queryCompanyData(context, {
+            dataSourceId, reportingPeriod, limit: 100, offset,
+        });
+        totalCount = page.totalCount;
+        for (const item of page.rows) {
+            if (item.data && typeof item.data === "object" && !Array.isArray(item.data)) {
+                rows.push(item.data as Record<string, unknown>);
+            }
+        }
+        if (!page.hasMore) break;
+        if (rows.length >= MAX_ROWS) {
+            throw new Error("Advanced analysis is limited to 10,000 rows per dataset. Narrow the reporting period or filters.");
+        }
+        offset = page.nextOffset ?? offset + page.rows.length;
+    }
+    if (totalCount > MAX_ROWS) {
+        throw new Error("Advanced analysis is limited to 10,000 rows per dataset. Narrow the reporting period or filters.");
+    }
+    return rows;
+}
+
+function requireField(row: Record<string, unknown>, field: string): unknown {
+    if (!(field in row)) throw new Error('Selected dataset does not contain column "' + field + '".');
+    return row[field];
+}
+
+function asDate(value: unknown, field: string): string {
+    if (typeof value !== "string" || !value.trim()) throw new Error('Column "' + field + '" contains a missing or non-text date.');
+    return value;
+}
+
+function asNumber(value: unknown, field: string): number {
+    const parsed = typeof value === "number" ? value
+        : typeof value === "string" && value.trim() ? Number(value) : Number.NaN;
+    if (!Number.isFinite(parsed)) throw new Error('Column "' + field + '" contains a missing or non-numeric value.');
+    return parsed;
+}
+
+async function executeAdvanced(context: ToolContext, input: AdvancedInput) {
+    if (input.operation === "cross_dataset_join" && input.rightDataSourceId === input.dataSourceId) {
+        throw new Error("Cross-dataset analysis requires two different datasets.");
+    }
+    const left = await readDatasetRows(context, input.dataSourceId, input.reportingPeriod);
+
+    if (input.operation === "cohort_retention" || input.operation === "historical_headcount") {
+        const intervals = left.map((row) => ({
+            employeeId: String(requireField(row, input.employeeIdColumn) ?? ""),
+            hireDate: asDate(requireField(row, input.hireDateColumn), input.hireDateColumn),
+            exitDate: row[input.exitDateColumn] === null || row[input.exitDateColumn] === undefined
+                || row[input.exitDateColumn] === "" ? null : asDate(row[input.exitDateColumn], input.exitDateColumn),
+        }));
+        if (input.operation === "cohort_retention") {
+            return {
+                operation: input.operation,
+                ...calculateCohortRetention(intervals, input.cohortStart, input.cohortEnd, input.asOfDate, input.followUpDays),
+                sourceRowCount: left.length,
+            };
+        }
+        const result = reconstructHeadcount(intervals, input.asOfDate);
+        return { operation: input.operation, headcount: result.headcount,
+            excludedInvalidRows: result.excludedInvalidRows, sourceRowCount: left.length };
+    }
+
+    if (input.operation === "correlation") {
+        const pairs = left.map((row) => ({ x: asNumber(requireField(row, input.xColumn), input.xColumn),
+            y: asNumber(requireField(row, input.yColumn), input.yColumn) }));
+        return { operation: input.operation, ...calculatePearsonCorrelation(pairs) };
+    }
+
+    const right = await readDatasetRows(context, input.rightDataSourceId, input.rightReportingPeriod);
+    const joined = joinDatasetRows(left, right, input.joinKey, MAX_ROWS);
+    return {
+        operation: input.operation,
+        leftDatasetId: input.dataSourceId,
+        rightDatasetId: input.rightDataSourceId,
+        joinKey: input.joinKey,
+        matchedRowCount: joined.length,
+        unmatchedLeftRows: left.length - joined.length,
+        unmatchedRightRows: right.length - joined.length,
+        joinType: "inner",
+    };
+}
+
+export const advancedAnalyticsTool: ToolDefinition<typeof schema> = {
+    name: "run_advanced_hr_analytics",
+    description: [
+        "Execute bounded advanced HR analytics over tenant-scoped uploaded datasets. Use cohort_retention for a fixed hire cohort and fully matured follow-up window; historical_headcount for point-in-time stock reconstructed from hire/exit intervals; correlation for Pearson association between two numeric employee-level fields; cross_dataset_join for an inner join between two different datasets on an explicit unique key.",
+        "Specify exact physical column names from trusted dataset schema context. Dataset reads are paginated and capped at 10,000 rows per dataset. Cross-dataset joins reject duplicate keys rather than producing ambiguous many-to-many matches.",
+        "Do not claim causation from correlation. Retention excludes immature hires from its denominator. Historical headcount assumes one employee interval per employee and complete hire/exit capture; disclose that assumption. Cross-dataset join requires compatible key semantics; never join on names unless the user explicitly confirms they are stable identifiers.",
+    ].join(" "),
+    inputSchema: schema,
+    allowedRoles: ["HR"],
+    execute: async (input, context) => executeAdvanced(context, input),
+};

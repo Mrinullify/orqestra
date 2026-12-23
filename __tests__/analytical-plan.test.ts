@@ -127,6 +127,42 @@ describe("analyticalPlanSchema", () => {
         );
     });
 
+    it("accepts null equality filters for missing dates and rejects the literal string null", () => {
+        const missingDatePlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            filters: [{ column: "joining_date", operator: "eq", value: null }],
+        });
+        expect(validateAnalyticalPlanColumns(missingDatePlan, schema)).toEqual([]);
+
+        const invalidDatePlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            filters: [{ column: "joining_date", operator: "eq", value: "null" }],
+        });
+        expect(validateAnalyticalPlanColumns(invalidDatePlan, schema)).toContain(
+            'filters[0] requires ISO dates in YYYY-MM-DD format; use null with eq/neq for missing dates.',
+        );
+    });
+
+    it("rejects null with ordered comparisons and accepts null inside IN lists", () => {
+        const invalidPlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            filters: [{ column: "joining_date", operator: "gt", value: null }],
+        });
+        expect(validateAnalyticalPlanColumns(invalidPlan, schema)).toContain(
+            "filters[0] can compare null only with eq or neq.",
+        );
+
+        const inPlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            filters: [{ column: "joining_date", operator: "in", value: ["2026-01-01", null] }],
+        });
+        expect(validateAnalyticalPlanColumns(inPlan, schema)).toEqual([]);
+    });
+
     it("requires a period for multi-import snapshot datasets", () => {
         const plan = analyticalPlanSchema.parse({
             dataSourceId: "dataset-1",

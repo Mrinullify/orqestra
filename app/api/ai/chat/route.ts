@@ -169,6 +169,39 @@ function safeToolError(error: unknown): string {
 }
 
 
+function compactMultiStepResult(result: unknown): Record<string, unknown> | null {
+    if (!result || typeof result !== "object" || Array.isArray(result)) return null;
+    const record = result as Record<string, unknown>;
+    if (!record.results || typeof record.results !== "object" || Array.isArray(record.results)) return null;
+
+    const compactResults: Record<string, unknown> = {};
+    for (const [stepId, rawStep] of Object.entries(record.results as Record<string, unknown>)) {
+        if (!rawStep || typeof rawStep !== "object" || Array.isArray(rawStep)) continue;
+        const step = rawStep as Record<string, unknown>;
+        if (Array.isArray(step.rows)) {
+            compactResults[stepId] = {
+                rows: step.rows.slice(0, 15),
+                returnedRowCount: step.rows.length,
+                truncatedForInterpretation: step.rows.length > 15,
+                ...(typeof step.datasetName === "string" ? { datasetName: step.datasetName } : {}),
+                ...(typeof step.reportingPeriod === "string" ? { reportingPeriod: step.reportingPeriod } : {}),
+            };
+        } else if (typeof step.value === "number") {
+            compactResults[stepId] = {
+                value: step.value,
+                operation: step.operation,
+                inputs: step.inputs,
+            };
+        }
+    }
+
+    return {
+        stepCount: record.stepCount,
+        queryCount: record.queryCount,
+        results: compactResults,
+    };
+}
+
 export async function POST(request: Request) {
     let body: unknown;
 
@@ -249,6 +282,7 @@ export async function POST(request: Request) {
         );
 
         const formattedResults: string[] = [];
+        const interpretationInputs: Array<Record<string, unknown>> = [];
         const tables: NonNullable<ReturnType<typeof buildCopilotTablePayload>>[] = [];
         let chart: ChartPayload | null = null;
 
@@ -272,6 +306,10 @@ export async function POST(request: Request) {
                 }
 
                 let result: unknown = await executeTool(toolCall.function.name, rawArgs, context);
+                if (toolCall.function.name === "run_multi_step_analytics") {
+                    const compact = compactMultiStepResult(result);
+                    if (compact) interpretationInputs.push(compact);
+                }
 
                 // "Show all ..." is a strong request for complete row output. Fetch
                 // additional bounded pages server-side so ordinary datasets do not
@@ -334,6 +372,43 @@ export async function POST(request: Request) {
                 formattedResults.push(formatCopilotToolResult(toolCall.function.name, result));
             } catch (error) {
                 formattedResults.push(`${toolCall.function.name}: ${safeToolError(error)}`);
+            }
+        }
+
+        if (modelTier === "complex" && interpretationInputs.length > 0) {
+            try {
+                const interpretation = await generateResponse([
+                    {
+                        role: "system",
+                        content: [
+                            "You are Orqestra's analytical result interpreter.",
+                            "Explain the business meaning of the supplied database results in concise, clear language.",
+                            "Use only values present in the supplied results. Never invent counts, dates, percentages, or causes.",
+                            "Distinguish observed comparisons from causation. Do not claim that one metric caused another.",
+                            "Explain calculated net changes and ratios accurately. If a denominator is zero or a required metric is absent, state the limitation.",
+                            "Mention relevant reporting-period or data-coverage limitations when present.",
+                            "Do not generate SQL or request more tools. Do not repeat raw JSON.",
+                        ].join(" "),
+                    },
+                    {
+                        role: "user",
+                        content: JSON.stringify({
+                            question: parsed.data.message,
+                            analyticalResults: interpretationInputs,
+                        }),
+                    },
+                ], [], { model: "standard" });
+
+                const explanation = interpretation.message.content?.trim();
+                if (explanation) formattedResults.push(`Business interpretation:\n${explanation}`);
+                if (interpretation.usage) {
+                    console.info(
+                        `[AI ${context.requestId}] LLM usage interpreter (standard): prompt=${interpretation.usage.prompt_tokens ?? "n/a"} completion=${interpretation.usage.completion_tokens ?? "n/a"} total=${interpretation.usage.total_tokens ?? "n/a"}`,
+                    );
+                }
+            } catch (error) {
+                // Preserve the successful SQL results if the optional explanation call is throttled.
+                console.warn(`[AI ${context.requestId}] analytical interpretation unavailable:`, safeToolError(error));
             }
         }
 

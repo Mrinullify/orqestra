@@ -284,6 +284,7 @@ export async function POST(request: Request) {
             );
         }
 
+        console.info(`[AI ${context.requestId}] planner finish reason: ${response.finishReason ?? "unknown"}`);
         const assistant = response.message;
         if (!assistant.tool_calls?.length) {
             return NextResponse.json({

@@ -33,7 +33,7 @@ export const analyticalPlanSchema = z.object({
 
 export type AnalyticalPlan = z.infer<typeof analyticalPlanSchema>;
 
-const NUMERIC_OPERATIONS = new Set(["sum", "average", "min", "max"]);
+const NUMERIC_OPERATIONS = new Set(["sum", "average"]);
 
 /**
  * Validate model-proposed identifiers against the trusted selected dataset

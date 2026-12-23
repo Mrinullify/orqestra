@@ -216,13 +216,13 @@ export function formatCopilotToolResult(toolName: string, result: unknown): stri
             "Completed multi-step analytics:",
             ...Object.entries(results).map(([stepId, value]) => {
                 if (value && typeof value === "object" && "rows" in value && Array.isArray((value as { rows: unknown }).rows)) {
-                    return \`- \${stepId}: \${JSON.stringify((value as { rows: unknown[] }).rows)}\`;
+                    return `- ${stepId}: ${JSON.stringify((value as { rows: unknown[] }).rows)}`;
                 }
                 const calculation = value as Record<string, unknown>;
-                return \`- \${stepId}: \${calculation && typeof calculation.value === "number" ? calculation.value : "Unavailable"}\`;
+                return `- ${stepId}: ${calculation && typeof calculation.value === "number" ? calculation.value : "Unavailable"}`;
             }),
-            ...warnings.map((warning) => \`Warning: \${warning}\`),
-        ].join("\\n");
+            ...warnings.map((warning) => `Warning: ${warning}`),
+        ].join("\n");
     }
 
     if (toolName === "run_dynamic_analytics" && Array.isArray(record.rows)) {

@@ -235,8 +235,11 @@ export function buildDynamicAnalyticsQuery(
         whereParts.push(buildFilter(filter, columnTypes));
     }
 
+    // Group by SELECT-list positions rather than repeating parameterized JSON
+    // extraction expressions. PostgreSQL treats separately bound path parameters
+    // as distinct expressions, even when their runtime values are identical.
     const groupBy = plan.groupBy.length
-        ? Prisma.sql`GROUP BY ${Prisma.join(plan.groupBy.map(jsonText))}`
+        ? Prisma.sql`GROUP BY ${Prisma.join(plan.groupBy.map((_, index) => Prisma.raw(String(index + 1))))}`
         : Prisma.empty;
     const orderBy = plan.orderBy.length
         ? Prisma.sql`ORDER BY ${Prisma.join(plan.orderBy.map((item) =>

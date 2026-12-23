@@ -6,6 +6,7 @@ import type { ServiceContext } from "@/app/lib/ai/types";
 import {
     assertDatasetColumns,
     assertDatasetNumericColumns,
+    assertDatasetMinMaxColumns,
     assertReportingPeriodSelection,
 } from "@/app/services/data/dataset-schema.service";
 import { getSelectedDatasetSchemaContext } from "@/app/services/data/schema-context.service";
@@ -14,6 +15,7 @@ import {
     type AnalyticalPlan,
 } from "@/app/ai/dynamic-sql/plan";
 import { validateAnalyticsSelect } from "@/app/ai/dynamic-sql/sql-validator";
+import { resolvePrecedingDateRange } from "@/app/ai/dynamic-sql/date-range";
 
 const MAX_RESULT_ROWS = 100;
 const STATEMENT_TIMEOUT_MS = 5_000;
@@ -84,7 +86,10 @@ function buildFilter(filter: AnalyticalPlan["filters"][number], types: Map<strin
     return Prisma.sql`${left} ${operator} ${normalizedValue}`;
 }
 
-function buildMetric(metric: AnalyticalPlan["metrics"][number]): Prisma.Sql {
+function buildMetric(
+    metric: AnalyticalPlan["metrics"][number],
+    columnTypes: Map<string, string>,
+): Prisma.Sql {
     const alias = Prisma.raw(quoteIdentifier(metric.alias));
     if (metric.operation === "count") {
         return metric.column
@@ -92,7 +97,9 @@ function buildMetric(metric: AnalyticalPlan["metrics"][number]): Prisma.Sql {
             : Prisma.sql`COUNT(*) AS ${alias}`;
     }
     if (!metric.column) throw new Error("Aggregate metric requires a column.");
-    const value = numericColumn(metric.column);
+    const isDateMinMax = columnTypes.get(metric.column) === "date"
+        && (metric.operation === "min" || metric.operation === "max");
+    const value = isDateMinMax ? dateColumn(metric.column) : numericColumn(metric.column);
     const operation = {
         sum: Prisma.sql`SUM(${value})`,
         average: Prisma.sql`AVG(${value})`,
@@ -100,6 +107,62 @@ function buildMetric(metric: AnalyticalPlan["metrics"][number]): Prisma.Sql {
         max: Prisma.sql`MAX(${value})`,
     }[metric.operation];
     return Prisma.sql`${operation} AS ${alias}`;
+}
+
+async function resolveRelativeDateFilters(
+    context: ServiceContext,
+    plan: AnalyticalPlan,
+): Promise<AnalyticalPlan["filters"]> {
+    const relativeFilters = plan.relativeDateFilters ?? [];
+    if (relativeFilters.length === 0) return [];
+
+    const resolved = await Promise.all(relativeFilters.map(async (filter) => {
+        let anchorDate: string;
+
+        if (filter.anchor === "current_date") {
+            anchorDate = new Date().toISOString().slice(0, 10);
+        } else {
+            const reportingPeriodFilter = plan.reportingPeriod
+                ? Prisma.sql`AND EXISTS (
+                    SELECT 1 FROM "DataImport" AS period_import
+                    WHERE period_import.id = "DataRecord"."dataImportId"
+                      AND period_import.status = 'COMPLETED'
+                      AND period_import."isActive" = true
+                      AND LOWER(BTRIM(period_import."reportingPeriod")) = LOWER(BTRIM(${plan.reportingPeriod}))
+                )`
+                : Prisma.empty;
+
+            const rows = await prisma.$queryRaw<Array<{ anchor_date: Date | string | null }>>(Prisma.sql`
+                SELECT MAX(NULLIF(BTRIM(jsonb_extract_path_text("data", ${filter.anchorColumn ?? filter.column})), '')::date) AS anchor_date
+                FROM "DataRecord"
+                WHERE "organizationId" = ${context.organizationId}
+                  AND "dataSourceId" = ${plan.dataSourceId}
+                  AND EXISTS (
+                    SELECT 1 FROM "DataImport" AS active_import
+                    WHERE active_import.id = "DataRecord"."dataImportId"
+                      AND active_import.status = 'COMPLETED'
+                      AND active_import."isActive" = true
+                  )
+                  ${reportingPeriodFilter}
+            `);
+
+            const rawAnchor = rows[0]?.anchor_date;
+            if (!rawAnchor) {
+                throw new Error(`No usable dates were found in "${filter.column}" for the selected dataset and reporting period.`);
+            }
+            anchorDate = rawAnchor instanceof Date
+                ? rawAnchor.toISOString().slice(0, 10)
+                : String(rawAnchor).slice(0, 10);
+        }
+
+        const range = resolvePrecedingDateRange(anchorDate, filter.amount, filter.unit);
+        return [
+            { column: filter.column, operator: "gte" as const, value: range.startDate },
+            { column: filter.column, operator: "lte" as const, value: range.endDate },
+        ];
+    }));
+
+    return resolved.flat();
 }
 
 /** Build parameterized SQL exclusively from validated plan identifiers. */
@@ -112,7 +175,7 @@ export function buildDynamicAnalyticsQuery(
         ...plan.groupBy.map((column) =>
             Prisma.sql`${jsonText(column)} AS ${Prisma.raw(quoteIdentifier(column))}`,
         ),
-        ...plan.metrics.map(buildMetric),
+        ...plan.metrics.map((metric) => buildMetric(metric, columnTypes)),
     ];
     const whereParts: Prisma.Sql[] = [
         Prisma.sql`"organizationId" = ${organizationId}`,
@@ -176,19 +239,35 @@ export async function executeDynamicAnalytics(
     const requestedColumns = [
         ...plan.metrics.flatMap((metric) => metric.column ? [metric.column] : []),
         ...plan.filters.map((filter) => filter.column),
+        ...(plan.relativeDateFilters ?? []).flatMap((filter) =>
+            filter.anchorColumn ? [filter.column, filter.anchorColumn] : [filter.column],
+        ),
         ...plan.groupBy,
     ];
     await assertDatasetColumns(context, plan.dataSourceId, requestedColumns);
     await assertDatasetNumericColumns(
         context,
         plan.dataSourceId,
-        plan.metrics.filter((metric) => metric.operation !== "count" && metric.column)
+        plan.metrics
+            .filter((metric) => (metric.operation === "sum" || metric.operation === "average") && metric.column)
+            .map((metric) => metric.column!),
+    );
+    await assertDatasetMinMaxColumns(
+        context,
+        plan.dataSourceId,
+        plan.metrics
+            .filter((metric) => (metric.operation === "min" || metric.operation === "max") && metric.column)
             .map((metric) => metric.column!),
     );
     await assertReportingPeriodSelection(context, plan.dataSourceId, plan.reportingPeriod);
 
+    const resolvedRelativeFilters = await resolveRelativeDateFilters(context, plan);
+    const effectivePlan: AnalyticalPlan = {
+        ...plan,
+        filters: [...plan.filters, ...resolvedRelativeFilters],
+    };
     const columnTypes = new Map(schema.columns.map((column) => [column.name, column.type]));
-    const scoped = buildDynamicAnalyticsQuery(plan, columnTypes, context.organizationId);
+    const scoped = buildDynamicAnalyticsQuery(effectivePlan, columnTypes, context.organizationId);
     const parsed = validateAnalyticsSelect(scoped.text, [
         ...plan.groupBy,
         ...plan.metrics.map((metric) => metric.alias),
@@ -211,6 +290,7 @@ export async function executeDynamicAnalytics(
         dataSourceId: schema.dataSourceId,
         datasetName: schema.datasetName,
         reportingPeriod: plan.reportingPeriod ?? null,
+        resolvedDateFilters: resolvedRelativeFilters,
         rowCount: serializableRows.length,
         truncated: serializableRows.length >= MAX_RESULT_ROWS,
         rows: serializableRows,

@@ -16,6 +16,14 @@ export const analyticalPlanSchema = z.object({
         operator: z.enum(["eq", "neq", "gt", "gte", "lt", "lte", "contains", "in"]),
         value: z.union([scalarValueSchema, z.array(scalarValueSchema).min(1).max(50)]),
     }).strict()).max(20).default([]),
+    relativeDateFilters: z.array(z.object({
+        column: z.string().min(1),
+        anchorColumn: z.string().min(1).optional(),
+        amount: z.number().int().min(1).max(120),
+        unit: z.enum(["days", "weeks", "months", "quarters", "years"]),
+        anchor: z.enum(["dataset_max", "current_date"]),
+        direction: z.literal("preceding").default("preceding"),
+    }).strict()).max(5).optional(),
     groupBy: z.array(z.string().min(1)).max(3).default([]),
     orderBy: z.array(z.object({
         field: z.string().min(1),
@@ -26,7 +34,7 @@ export const analyticalPlanSchema = z.object({
 
 export type AnalyticalPlan = z.infer<typeof analyticalPlanSchema>;
 
-const NUMERIC_OPERATIONS = new Set(["sum", "average", "min", "max"]);
+const NUMERIC_OPERATIONS = new Set(["sum", "average"]);
 
 /**
  * Validate model-proposed identifiers against the trusted selected dataset
@@ -72,6 +80,20 @@ export function validateAnalyticalPlanColumns(
                 if (type !== "number") {
                     errors.push(`metrics[${index}] requires a numeric column; "${metric.column}" is typed ${type}.`);
                 }
+            }
+        }
+    }
+    for (const [index, filter] of (plan.relativeDateFilters ?? []).entries()) {
+        assertColumn(filter.column, `relativeDateFilters[${index}]`);
+        const type = columns.get(filter.column);
+        if (columns.has(filter.column) && type !== "date") {
+            errors.push(`relativeDateFilters[${index}] requires a date column; "${filter.column}" is typed ${type}.`);
+        }
+        if (filter.anchorColumn) {
+            assertColumn(filter.anchorColumn, `relativeDateFilters[${index}].anchorColumn`);
+            const anchorType = columns.get(filter.anchorColumn);
+            if (columns.has(filter.anchorColumn) && anchorType !== "date") {
+                errors.push(`relativeDateFilters[${index}].anchorColumn requires a date column; "${filter.anchorColumn}" is typed ${anchorType}.`);
             }
         }
     }

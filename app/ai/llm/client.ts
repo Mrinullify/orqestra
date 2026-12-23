@@ -6,12 +6,14 @@ const llmConfigSchema = z.object({
     GROQ_API_KEY: z.string().min(1),
     GROQ_API_URL: z.string().url().default("https://api.groq.com/openai/v1"),
     GROQ_MODEL: z.string().min(1).default("openai/gpt-oss-20b"),
+    GROQ_COMPLEX_MODEL: z.string().min(1).default("openai/gpt-oss-120b"),
 });
 
 const config = llmConfigSchema.parse({
     GROQ_API_KEY: process.env.GROQ_API_KEY,
     GROQ_API_URL: process.env.GROQ_API_URL ?? "https://api.groq.com/openai/v1",
     GROQ_MODEL: process.env.GROQ_MODEL ?? "openai/gpt-oss-20b",
+    GROQ_COMPLEX_MODEL: process.env.GROQ_COMPLEX_MODEL ?? "openai/gpt-oss-120b",
 });
 
 const MAX_COMPLETION_TOKENS = 1024;
@@ -134,6 +136,7 @@ function sleep(ms: number): Promise<void> {
 async function callChatCompletions(
     messages: LlmMessage[],
     tools: LlmTool[] = [],
+    model = config.GROQ_MODEL,
 ): Promise<LlmResponse> {
     let networkRetries = 0;
 
@@ -148,7 +151,7 @@ async function callChatCompletions(
                     Authorization: `Bearer ${config.GROQ_API_KEY}`,
                 },
                 body: JSON.stringify({
-                    model: config.GROQ_MODEL,
+                    model,
                     messages,
                     tools,
                     tool_choice: tools.length > 0 ? "auto" : undefined,
@@ -183,7 +186,7 @@ async function callChatCompletions(
                 // daily limits. Never log request headers or credentials.
                 console.warn("[Groq] rate limit response", {
                     status: response.status,
-                    model: config.GROQ_MODEL,
+                    model,
                     retryAfter: response.headers.get("retry-after"),
                     remainingRequests: response.headers.get("x-ratelimit-remaining-requests"),
                     remainingTokens: response.headers.get("x-ratelimit-remaining-tokens"),
@@ -228,9 +231,17 @@ async function callChatCompletions(
     }
 }
 
+export type GenerateResponseOptions = {
+    model?: "standard" | "complex";
+};
+
 export async function generateResponse(
     messages: LlmMessage[],
     tools: LlmTool[] = [],
+    options: GenerateResponseOptions = {},
 ): Promise<LlmResponse> {
-    return callChatCompletions(messages, tools);
+    const model = options.model === "complex"
+        ? config.GROQ_COMPLEX_MODEL
+        : config.GROQ_MODEL;
+    return callChatCompletions(messages, tools, model);
 }

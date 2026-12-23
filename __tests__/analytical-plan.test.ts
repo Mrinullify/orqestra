@@ -65,6 +65,68 @@ describe("analyticalPlanSchema", () => {
         ]));
     });
 
+    it("validates a shared date anchor column", () => {
+        const plan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            relativeDateFilters: [{
+                column: "joining_date",
+                anchorColumn: "joining_date",
+                amount: 6,
+                unit: "months",
+                anchor: "dataset_max",
+            }],
+        });
+        expect(validateAnalyticalPlanColumns(plan, schema)).toEqual([]);
+    });
+
+    it("allows MIN and MAX on date columns while keeping SUM and AVG numeric-only", () => {
+        const datePlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [
+                { operation: "min", column: "joining_date", alias: "first_joining_date" },
+                { operation: "max", column: "joining_date", alias: "latest_joining_date" },
+            ],
+        });
+        expect(validateAnalyticalPlanColumns(datePlan, schema)).toEqual([]);
+
+        const numericOnlyPlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "average", column: "joining_date", alias: "average_joining_date" }],
+        });
+        expect(validateAnalyticalPlanColumns(numericOnlyPlan, schema)).toContain(
+            'metrics[0] requires a numeric column; "joining_date" is typed date.',
+        );
+    });
+
+    it("accepts relative date intent only for date-typed columns", () => {
+        const validPlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            relativeDateFilters: [{
+                column: "joining_date",
+                amount: 6,
+                unit: "months",
+                anchor: "dataset_max",
+            }],
+        });
+        expect(validateAnalyticalPlanColumns(validPlan, schema)).toEqual([]);
+
+        const invalidPlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            relativeDateFilters: [{
+                column: "department",
+                amount: 6,
+                unit: "months",
+                anchor: "dataset_max",
+            }],
+        });
+        expect(validateAnalyticalPlanColumns(invalidPlan, schema)).toContain(
+            'relativeDateFilters[0] requires a date column; "department" is typed string.',
+        );
+    });
+
     it("requires a period for multi-import snapshot datasets", () => {
         const plan = analyticalPlanSchema.parse({
             dataSourceId: "dataset-1",

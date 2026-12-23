@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import {
+    DeleteObjectCommand,
     GetObjectCommand,
     HeadObjectCommand,
     PutObjectCommand,
@@ -145,4 +146,20 @@ export async function headObject(key: string) {
 
 export function isLocalStorage() {
     return getStorageProvider() === "local";
+}
+
+
+/**
+ * Remove an uploaded dataset file from the configured storage provider.
+ * Keys are generated and persisted by the server; callers must load them from
+ * organization-scoped database records rather than accepting arbitrary keys.
+ */
+export async function deleteStoredObject(key: string) {
+    if (getStorageProvider() === "local") {
+        await fs.rm(getLocalPath(key), { force: true });
+        return;
+    }
+
+    const { client, bucket } = getR2Client();
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
 }

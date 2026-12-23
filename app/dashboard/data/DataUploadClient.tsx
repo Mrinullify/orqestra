@@ -22,6 +22,9 @@ export default function DataUploadClient() {
     const [error, setError] = useState("");
     const [result, setResult] = useState<ImportResult | null>(null);
     const [loading, setLoading] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteStatus, setDeleteStatus] = useState("");
+    const [deleteError, setDeleteError] = useState("");
 
     function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
         const selected = event.target.files?.[0] ?? null;
@@ -261,6 +264,50 @@ export default function DataUploadClient() {
                         {error}
                     </p>
                 )}
+            </div>
+
+            <div className="rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
+                <h2 className="text-base font-semibold text-zinc-900">Reset uploaded data</h2>
+                <p className="mt-1 text-sm text-zinc-500">
+                    Delete every dataset uploaded by your organization, including imported rows,
+                    import history, and original files in storage. This cannot be undone.
+                </p>
+                <button
+                    type="button"
+                    onClick={async () => {
+                        if (deleting) return;
+                        const confirmed = window.confirm(
+                            "Delete ALL uploaded datasets for this organization? This permanently removes imported rows, import history, and stored source files. This cannot be undone.",
+                        );
+                        if (!confirmed) return;
+                        setDeleting(true);
+                        setDeleteStatus("");
+                        setDeleteError("");
+                        try {
+                            const response = await fetch("/api/datasets", { method: "DELETE" });
+                            const data = await response.json() as { deletedDatasets?: number; deletedImports?: number; storageCleanupPending?: number; error?: string };
+                            if (!response.ok) throw new Error(data.error ?? "Unable to delete uploaded datasets.");
+                            setResult(null);
+                            setStatus("");
+                            setDeleteStatus(
+                                `Deleted ${data.deletedDatasets ?? 0} datasets and ${data.deletedImports ?? 0} imports.` +
+                                ((data.storageCleanupPending ?? 0) > 0
+                                    ? ` Database data was deleted, but ${data.storageCleanupPending} stored file(s) could not be removed.`
+                                    : " Stored files were cleaned up."),
+                            );
+                        } catch (deleteFailure) {
+                            setDeleteError(deleteFailure instanceof Error ? deleteFailure.message : "Unable to delete uploaded datasets.");
+                        } finally {
+                            setDeleting(false);
+                        }
+                    }}
+                    disabled={deleting || loading}
+                    className="mt-4 rounded-xl border border-red-300 px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {deleting ? "Deleting all datasets..." : "Delete all uploaded datasets"}
+                </button>
+                {deleteStatus && <p className="mt-3 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{deleteStatus}</p>}
+                {deleteError && <p className="mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{deleteError}</p>}
             </div>
 
             {result && (

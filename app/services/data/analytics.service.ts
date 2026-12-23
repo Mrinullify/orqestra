@@ -7,6 +7,7 @@ import { prisma } from "@/app/lib/prisma";
 import type { ServiceContext } from "@/app/lib/ai/types";
 import {
     assertDatasetColumns,
+    assertDatasetMinMaxColumns,
     assertDatasetNumericColumns,
     assertReportingPeriodSelection,
 } from "@/app/services/data/dataset-schema.service";
@@ -14,6 +15,12 @@ import {
 export interface CompanyDataFilter {
     column: string;
     value: string;
+}
+
+function dateExpression(column: string) {
+    // Uploaded date columns are normalized to date-compatible values.
+    // NULLIF prevents empty strings from being cast as dates.
+    return Prisma.sql`NULLIF(BTRIM(jsonb_extract_path_text("data", ${column})), '')::date`;
 }
 
 function numericExpression(column: string) {
@@ -117,21 +124,31 @@ export async function aggregateCompanyData(
         throw new Error("At least one aggregate operation is required.");
     }
 
-    const needsNumericColumn = operations.some((operation) => operation !== "count");
+    const needsColumn = operations.some((operation) => operation !== "count");
+    const needsNumericColumn = operations.some((operation) => operation === "sum" || operation === "average");
+    const needsMinMaxColumn = operations.some((operation) => operation === "min" || operation === "max");
+
     await assertDatasetColumns(context, input.dataSourceId, [
-        ...(needsNumericColumn && input.column ? [input.column] : []),
+        ...(needsColumn && input.column ? [input.column] : []),
         ...(input.filters ?? []).map((filter) => filter.column),
     ]);
 
-    if (needsNumericColumn && !input.column) {
-        throw new Error("A numeric column is required for this operation.");
+    if (needsColumn && !input.column) {
+        throw new Error("A column is required for this aggregate operation.");
     }
     if (needsNumericColumn && input.column) {
         await assertDatasetNumericColumns(context, input.dataSourceId, [input.column]);
     }
 
+    const minMaxTypes = needsMinMaxColumn && input.column
+        ? await assertDatasetMinMaxColumns(context, input.dataSourceId, [input.column])
+        : {};
+    const isDateColumn = input.column ? minMaxTypes[input.column] === "date" : false;
+
     const where = buildWhere(context, input.dataSourceId, input.filters, input.reportingPeriod);
-    const expression = input.column ? numericExpression(input.column) : null;
+    const expression = input.column
+        ? (isDateColumn ? dateExpression(input.column) : numericExpression(input.column))
+        : null;
 
     // Operation names are a closed enum validated by Zod, so these SQL aliases
     // cannot contain arbitrary user input. All aggregate metrics run in one query.
@@ -159,6 +176,12 @@ export async function aggregateCompanyData(
         const rawValue = row[operation];
         if (rawValue === null || rawValue === undefined) {
             return [operation, operation === "count" ? 0 : null];
+        }
+        if (isDateColumn && (operation === "min" || operation === "max")) {
+            const dateValue = rawValue instanceof Date
+                ? rawValue.toISOString().slice(0, 10)
+                : String(rawValue);
+            return [operation, dateValue];
         }
         const value = Number(rawValue);
         return [operation, Number.isFinite(value) ? value : null];

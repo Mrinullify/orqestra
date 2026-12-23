@@ -101,6 +101,7 @@ DATASET AND TOOL RULES
 - Use the exact selected dataSourceId and exact column names/types from trusted schema context. Never assume common HR columns exist.
 - Do not call dataset discovery/inspection tools when the selected schema below already contains the needed metadata.
 - For a simple count/sum/average/min/max, use aggregate_company_data; for a grouped breakdown use group_company_data; for numeric thresholds use compare_company_data; for row lookups use query_company_data.
+- When asked for active versus exited employee counts and the schema has employment_status, group by employment_status and count in one query. Do not create separate date-null queries or assume a missing exit_date is the sole definition of active status when a status column is available.
 - For relative date windows, use run_dynamic_analytics or run_multi_step_analytics with relativeDateFilters. Use dataset_max unless the user explicitly anchors the request to today/current date. Never invent date boundaries.
 - For multi-query comparisons, workforce flows, trends, ratios, and calculations, use run_multi_step_analytics. Put query steps before calculation steps; use unique IDs and exact result aliases. Query steps being compared must use the same population and time window.
 - For SNAPSHOT datasets with multiple active imports, require an explicit reporting period. Never combine snapshots. ADDITIVE datasets may be combined only when semantically appropriate.

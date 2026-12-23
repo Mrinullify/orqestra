@@ -386,6 +386,12 @@ export async function POST(request: Request) {
                 }
                 formattedResults.push(formatCopilotToolResult(toolCall.function.name, result));
             } catch (error) {
+                // Keep the user-facing message safe while retaining the actual
+                // failure reason in server logs for debugging tool execution.
+                console.error(`[AI ${context.requestId}] Tool ${toolCall.function.name} failed:`, {
+                    errorName: error instanceof Error ? error.name : "UnknownError",
+                    errorMessage: error instanceof Error ? error.message : String(error),
+                });
                 formattedResults.push(`${toolCall.function.name}: ${safeToolError(error)}`);
             }
         }

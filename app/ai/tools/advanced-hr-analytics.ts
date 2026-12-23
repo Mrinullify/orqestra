@@ -112,13 +112,17 @@ export async function executeAdvanced(context: ToolContext, input: AdvancedInput
                 operation: input.operation,
                 ...result,
                 sourceRowCount: left.length,
+                cohortStart: input.cohortStart,
+                cohortEnd: input.cohortEnd,
+                asOfDate: input.asOfDate,
+                followUpDays: input.followUpDays,
                 nullExitDateCount,
                 dataCoverageCaveat: "Null exit dates are treated as still employed; verify that exit events are completely captured.",
             };
         }
         const result = reconstructHeadcount(intervals, input.asOfDate);
         return { operation: input.operation, headcount: result.headcount,
-            excludedInvalidRows: result.excludedInvalidRows, sourceRowCount: left.length,
+            asOfDate: input.asOfDate, excludedInvalidRows: result.excludedInvalidRows, sourceRowCount: left.length,
             nullExitDateCount,
             dataCoverageCaveat: "Null exit dates are treated as active employees; historical accuracy depends on complete exit capture." };
     }

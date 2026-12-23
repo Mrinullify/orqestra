@@ -224,7 +224,20 @@ export function formatCopilotToolResult(toolName: string, result: unknown): stri
     if (toolName === "run_dynamic_analytics" && Array.isArray(record.rows)) {
         const rows = record.rows as Array<Record<string, unknown>>;
         const heading = `Calculated ${rows.length} analytical result row(s) from "${String(record.datasetName ?? "the selected dataset")}"${record.reportingPeriod ? ` for ${String(record.reportingPeriod)}` : ""}.`;
-        return [heading, record.truncated === true ? "Results were capped at the 100-row safety limit." : ""].filter(Boolean).join("\n");
+        const dateFilters = Array.isArray(record.resolvedDateFilters)
+            ? record.resolvedDateFilters.map((filter) => {
+                if (!filter || typeof filter !== "object") return "";
+                const item = filter as Record<string, unknown>;
+                return typeof item.column === "string"
+                    ? `${item.column} ${String(item.operator)} ${String(item.value)}`
+                    : "";
+            }).filter(Boolean)
+            : [];
+        return [
+            heading,
+            dateFilters.length ? `Resolved date filters: ${dateFilters.join(" AND ")}.` : "",
+            record.truncated === true ? "Results were capped at the 100-row safety limit." : "",
+        ].filter(Boolean).join("\n");
     }
 
     if (toolName === "find_employee" || toolName === "list_employees") return JSON.stringify(record, null, 2);

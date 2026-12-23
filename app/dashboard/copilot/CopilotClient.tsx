@@ -107,6 +107,10 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                 body: JSON.stringify({
                     message: text,
                     dataSourceId: selectedDataSourceId,
+                    history: messages
+                        .filter((item) => !item.transient && !item.excludeFromContext)
+                        .slice(-8)
+                        .map((item) => ({ role: item.role, content: item.content })),
                 }),
             });
 
@@ -446,7 +450,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                 </div>
                 <p className="mt-2 text-xs text-zinc-400">
                     Ask natural-language questions, compare groups, and request charts from your company data.
-                    Each question is analysed independently against the selected dataset.
+                    Copilot keeps recent chat context for follow-up questions while querying the selected dataset.
                 </p>
             </form>
         </div>

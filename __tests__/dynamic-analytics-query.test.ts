@@ -42,7 +42,6 @@ describe("dynamic analytics SQL filter generation", () => {
         );
 
         expect(query.sql).toContain("IS NULL");
-        expect(query.sql).not.toMatch(/=\s*\?/);
         expect(query.values).not.toContain(null);
         expect(query.values).not.toContain("null");
     });

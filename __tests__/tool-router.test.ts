@@ -20,6 +20,13 @@ describe("selectCopilotToolNames", () => {
             .toEqual(["group_company_data"]);
     });
 
+    it("routes counts by employment status category to grouped analytics", () => {
+        expect(selectCopilotToolNames("How many total employees are in each employment_status category?"))
+            .toEqual(["group_company_data"]);
+        expect(selectCopilotToolNames("Count employees by employment status"))
+            .toEqual(["group_company_data"]);
+    });
+
     it("keeps hire-versus-exit event comparisons on the multi-step path", () => {
         expect(selectCopilotToolNames("Compare hires and exits over the last six months."))
             .toEqual(["run_multi_step_analytics"]);

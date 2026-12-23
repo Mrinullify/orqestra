@@ -129,7 +129,7 @@ export async function executeMultiStepAnalytics(
         throw new Error("Every execution step must have a unique ID.");
     }
 
-    const firstCalculationIndex = input.steps.findIndex((step) => step.type === "calculation");
+    const firstCalculationIndex = input.steps.findIndex((step) => step.type !== "query");
     const querySteps = input.steps.filter((step) => step.type === "query");
     const calculationSteps = input.steps.filter((step) => step.type === "calculation" || step.type === "grouped_calculation");
 

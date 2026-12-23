@@ -37,7 +37,28 @@ const calculationStepSchema = z.object({
     right: resultReferenceSchema,
 }).strict();
 
+const analyticalIntentSchema = z.enum([
+    "metric_lookup",
+    "comparison",
+    "trend",
+    "cohort",
+    "workforce_flow",
+    "segmentation",
+    "relationship",
+    "reconciliation",
+    "other",
+]);
+
 export const multiStepAnalyticsSchema = z.object({
+    analysis: z.object({
+        intent: analyticalIntentSchema,
+        objective: z.string().trim().min(1).max(300),
+        population: z.string().trim().min(1).max(200),
+        timeWindow: z.string().trim().max(120).optional(),
+        comparisonBasis: z.string().trim().max(200).optional(),
+        evidenceNeeded: z.array(z.string().trim().min(1).max(160)).max(10).default([]),
+        limitationChecks: z.array(z.string().trim().min(1).max(160)).max(10).default([]),
+    }).strict(),
     steps: z.array(z.discriminatedUnion("type", [
         queryStepSchema,
         calculationStepSchema,
@@ -137,6 +158,7 @@ export async function executeMultiStepAnalytics(
     }
 
     return {
+        analysis: input.analysis,
         stepCount: input.steps.length,
         queryCount: querySteps.length,
         calculationCount: calculationSteps.length,
@@ -148,7 +170,7 @@ export async function executeMultiStepAnalytics(
 export const multiStepAnalyticsTool: ToolDefinition<typeof multiStepAnalyticsSchema> = {
     name: "run_multi_step_analytics",
     description: [
-        "Build an evidence-backed analytical plan from up to five independent database queries and up to five derived calculations.",
+        "Start with a structured analysis object: classify intent, state the objective and population, define the time window and comparison basis when relevant, list evidence needed and limitations to check. Then build an evidence-backed execution plan from up to five independent database queries and up to five derived calculations.",
         "Use this for comparisons, workforce flows, ratios, period-over-period change, cohort summaries, segmentation and other questions requiring multiple steps.",
         "Declare all query steps first, then calculation steps. Query steps run concurrently. Calculation steps run in order and may reference earlier calculation outputs using field=value.",
         "Available calculations: add, subtract, multiply, divide, ratio, percent_of, percentage_change, absolute_difference. Use ratio for a division that should become unavailable (not infinite) when its denominator is zero. Use percent_of for numerator/denominator*100. Use percentage_change with left=current and right=baseline.",

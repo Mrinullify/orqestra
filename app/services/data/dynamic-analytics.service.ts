@@ -35,7 +35,7 @@ function jsonText(column: string): Prisma.Sql {
 function numericColumn(column: string): Prisma.Sql {
     const cleaned = Prisma.sql`
         regexp_replace(
-            NULLIF(LOWER(BTRIM(${jsonText(column)})), 'null'),
+            NULLIF(NULLIF(LOWER(BTRIM(${jsonText(column)})), ''), 'null'),
             '[,$£€₹[:space:]]',
             '',
             'g'
@@ -43,8 +43,12 @@ function numericColumn(column: string): Prisma.Sql {
     `;
     return Prisma.sql`
         CASE
-            WHEN ${cleaned} ~ '^[+-]?(([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]*)?|[.][0-9]+)
-
+            WHEN ${cleaned} ~ '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)$'
+            THEN ${cleaned}::numeric
+            ELSE NULL
+        END
+    `;
+}
 function dateColumn(column: string): Prisma.Sql {
     // CSV imports can contain SQL NULL, empty strings, whitespace, or the
     // literal text "null". Normalize all of them before PostgreSQL casts.

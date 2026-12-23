@@ -166,17 +166,29 @@ export async function executeMultiStepAnalytics(
 
     const warnings: string[] = [];
     for (const step of calculationSteps) {
-        const left = readNumericResult(results, step.left);
-        const right = readNumericResult(results, step.right);
-        const calculated = calculateAnalyticalValue(step.operation, left, right);
-        if (calculated.warning) warnings.push(`${step.id}: ${calculated.warning}`);
-        results[step.id] = {
-            description: step.description,
-            operation: step.operation,
-            value: calculated.value,
-            inputs: { left, right },
-            ...(calculated.warning ? { warning: calculated.warning } : {}),
-        };
+        if (step.type === "grouped_calculation") {
+            const leftResult = results[step.left.stepId] as { rows?: unknown };
+            const rightResult = results[step.right.stepId] as { rows?: unknown };
+            if (!Array.isArray(leftResult?.rows) || !Array.isArray(rightResult?.rows)) {
+                throw new Error("Grouped calculations must reference query steps that return grouped rows.");
+            }
+            const grouped = calculateGroupedComparison(
+                leftResult.rows as Array<Record<string, unknown>>,
+                rightResult.rows as Array<Record<string, unknown>>,
+                step.groupBy, step.left.field, step.right.field, step.operation,
+            );
+            warnings.push(...grouped.warnings.map((warning) => step.id + ": " + warning));
+            results[step.id] = { description: step.description, operation: step.operation,
+                rows: grouped.rows, warnings: grouped.warnings };
+        } else {
+            const left = readNumericResult(results, step.left);
+            const right = readNumericResult(results, step.right);
+            const calculated = calculateAnalyticalValue(step.operation, left, right);
+            if (calculated.warning) warnings.push(step.id + ": " + calculated.warning);
+            results[step.id] = { description: step.description, operation: step.operation,
+                value: calculated.value, inputs: { left, right },
+                ...(calculated.warning ? { warning: calculated.warning } : {}) };
+        }
     }
 
     return {

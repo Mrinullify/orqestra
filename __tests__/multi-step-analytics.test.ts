@@ -114,4 +114,25 @@ describe("multi-step analytics orchestration", () => {
             ],
         })).rejects.toThrow("divide by zero");
     });
+
+    it("aligns grouped query results by department for grouped calculations", async () => {
+        executeMock
+            .mockResolvedValueOnce({ rows: [{ department: "Sales", total: 20 }, { department: "HR", total: 8 }] } as never)
+            .mockResolvedValueOnce({ rows: [{ department: "HR", total: 10 }, { department: "Sales", total: 25 }] } as never);
+        const result = await executeMultiStepAnalytics(context, {
+            steps: [
+                { id: "current", type: "query", description: "Current period", plan: { ...queryPlan(), groupBy: ["department"] } },
+                { id: "baseline", type: "query", description: "Baseline period", plan: { ...queryPlan(), groupBy: ["department"] } },
+                { id: "change", type: "grouped_calculation", description: "Department change",
+                    operation: "percentage_change",
+                    left: { stepId: "current", field: "total" },
+                    right: { stepId: "baseline", field: "total" },
+                    groupBy: ["department"] },
+            ],
+        });
+        const rows = (result.results.change as { rows: Array<Record<string, unknown>> }).rows;
+        expect(rows.find((row) => row.department === "Sales")?.value).toBe(-20);
+        expect(rows.find((row) => row.department === "HR")?.value).toBe(-20);
+    });
+
 });

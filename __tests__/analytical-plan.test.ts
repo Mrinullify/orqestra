@@ -8,7 +8,7 @@ const schema: DatasetSchemaContext = {
     dataSourceId: "dataset-1",
     datasetName: "Employee Roster",
     periodMode: "SNAPSHOT",
-    activeImportCount: 2,
+    activeImportCount: 1,
     availableReportingPeriods: ["Q2 2026", "Q3 2026"],
     columns: [
         { name: "department", type: "string" },

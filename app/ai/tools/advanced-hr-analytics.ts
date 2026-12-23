@@ -42,6 +42,8 @@ const schema = z.discriminatedUnion("operation", [
         rightDataSourceId: z.string().min(1),
         rightReportingPeriod: z.string().trim().min(1).max(80).optional(),
         joinKey: z.string().min(1),
+        leftValueColumn: z.string().min(1).optional(),
+        rightValueColumn: z.string().min(1).optional(),
     }).strict(),
 ]);
 
@@ -132,6 +134,15 @@ export async function executeAdvanced(context: ToolContext, input: AdvancedInput
 
     const right = await readDatasetRows(context, input.rightDataSourceId, input.rightReportingPeriod);
     const joined = joinDatasetRows(left, right, input.joinKey, MAX_ROWS);
+    if (Boolean(input.leftValueColumn) !== Boolean(input.rightValueColumn)) {
+        throw new Error("Cross-dataset relationship analysis requires both leftValueColumn and rightValueColumn.");
+    }
+    const relationship = input.leftValueColumn && input.rightValueColumn
+        ? calculatePearsonCorrelation(joined.map(({ left: leftRow, right: rightRow }) => ({
+            x: asOptionalNumber(requireField(leftRow, input.leftValueColumn!)),
+            y: asOptionalNumber(requireField(rightRow, input.rightValueColumn!)),
+        })))
+        : undefined;
     return {
         operation: input.operation,
         leftDatasetId: input.dataSourceId,
@@ -141,6 +152,7 @@ export async function executeAdvanced(context: ToolContext, input: AdvancedInput
         unmatchedLeftRows: left.length - joined.length,
         unmatchedRightRows: right.length - joined.length,
         joinType: "inner",
+        ...(relationship ? { relationship: { ...relationship, method: "Pearson correlation" } } : {}),
     };
 }
 

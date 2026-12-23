@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { generateResponse, LlmConnectionError, LlmRateLimitError, type LlmMessage, type LlmTool } from "@/app/ai/llm/client";
+import { selectLlmModelTier } from "@/app/ai/llm/model-router";
 import { toolRegistry, executeTool } from "@/app/ai/tools";
 import { getToolContext } from "@/app/lib/ai/context";
 import { ApprovalRequiredError } from "@/app/lib/ai/approvals";
@@ -225,11 +226,13 @@ export async function POST(request: Request) {
         const tools = buildToolDefinitions(context);
         // Use true word boundaries so natural-language chart requests are detected.
         const chartRequested = /\b(chart|graph|plot|visuali[sz]e|visualization)\b/i.test(parsed.data.message);
-        const response = await generateResponse(messages, tools);
+        const modelTier = selectLlmModelTier(parsed.data.message);
+        console.info(`[AI ${context.requestId}] selected model tier: ${modelTier}`);
+        const response = await generateResponse(messages, tools, { model: modelTier });
 
         if (response.usage) {
             console.info(
-                `[AI ${context.requestId}] LLM usage planner: prompt=${response.usage.prompt_tokens ?? "n/a"} completion=${response.usage.completion_tokens ?? "n/a"} total=${response.usage.total_tokens ?? "n/a"}`,
+                `[AI ${context.requestId}] LLM usage planner (${modelTier}): prompt=${response.usage.prompt_tokens ?? "n/a"} completion=${response.usage.completion_tokens ?? "n/a"} total=${response.usage.total_tokens ?? "n/a"}`,
             );
         }
 

@@ -16,6 +16,13 @@ export const analyticalPlanSchema = z.object({
         operator: z.enum(["eq", "neq", "gt", "gte", "lt", "lte", "contains", "in"]),
         value: z.union([scalarValueSchema, z.array(scalarValueSchema).min(1).max(50)]),
     }).strict()).max(20).default([]),
+    relativeDateFilters: z.array(z.object({
+        column: z.string().min(1),
+        amount: z.number().int().min(1).max(120),
+        unit: z.enum(["days", "weeks", "months", "quarters", "years"]),
+        anchor: z.enum(["dataset_max", "current_date"]),
+        direction: z.literal("preceding").default("preceding"),
+    }).strict()).max(5).optional(),
     groupBy: z.array(z.string().min(1)).max(3).default([]),
     orderBy: z.array(z.object({
         field: z.string().min(1),
@@ -73,6 +80,13 @@ export function validateAnalyticalPlanColumns(
                     errors.push(`metrics[${index}] requires a numeric column; "${metric.column}" is typed ${type}.`);
                 }
             }
+        }
+    }
+    for (const [index, filter] of (plan.relativeDateFilters ?? []).entries()) {
+        assertColumn(filter.column, `relativeDateFilters[${index}]`);
+        const type = columns.get(filter.column);
+        if (columns.has(filter.column) && type !== "date") {
+            errors.push(`relativeDateFilters[${index}] requires a date column; "${filter.column}" is typed ${type}.`);
         }
     }
     for (const [index, filter] of plan.filters.entries()) {

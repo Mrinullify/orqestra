@@ -191,7 +191,7 @@ function compactMultiStepResult(result: unknown): Record<string, unknown> | null
                 ...(typeof step.reportingPeriod === "string" ? { reportingPeriod: step.reportingPeriod } : {}),
                 ...(Array.isArray(step.resolvedDateFilters) ? { resolvedDateFilters: step.resolvedDateFilters } : {}),
             };
-        } else if ("value" in step && (typeof step.value === "number" || step.value === null)) {
+        } else if (Array.isArray(step.rows)) {\n            compactResults[stepId] = { rows: step.rows.slice(0, 100), returnedRowCount: step.rows.length, ...(Array.isArray(step.warnings) ? { warnings: step.warnings } : {}) };\n        } else if ("value" in step && (typeof step.value === "number" || step.value === null)) {
             compactResults[stepId] = {
                 value: step.value,
                 operation: step.operation,

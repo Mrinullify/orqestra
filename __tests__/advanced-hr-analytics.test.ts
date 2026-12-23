@@ -23,6 +23,22 @@ describe("advanced HR analytics execution", () => {
         expect(result).toMatchObject({ cohortSize: 2, eligibleCohortSize: 2, retained: 1, retentionRate: 50 });
         expect(queryMock).toHaveBeenCalledWith(context, { dataSourceId: "ds", reportingPeriod: undefined, limit: 100, offset: 0 });
     });
+    it("treats the literal text null as a missing exit date", async () => {
+        queryMock.mockResolvedValue({
+            rows: [
+                { data: { employee_id: "a", hire_date: "2025-01-01", exit_date: "null" } },
+                { data: { employee_id: "b", hire_date: "2025-01-01", exit_date: "  NULL  " } },
+            ],
+            totalCount: 2, hasMore: false, nextOffset: null,
+        } as never);
+        const result = await executeAdvanced(context, {
+            operation: "cohort_retention", dataSourceId: "ds", employeeIdColumn: "employee_id",
+            hireDateColumn: "hire_date", exitDateColumn: "exit_date",
+            cohortStart: "2025-01-01", cohortEnd: "2025-01-31", asOfDate: "2025-05-01", followUpDays: 90,
+        });
+        expect(result).toMatchObject({ cohortSize: 2, eligibleCohortSize: 2, retained: 2, retentionRate: 100 });
+    });
+
     it("rejects ambiguous cross-dataset keys before returning a join result", async () => {
         queryMock.mockResolvedValueOnce({ rows: [{ data: { employee_id: "a" } }], totalCount: 1, hasMore: false } as never)
             .mockResolvedValueOnce({ rows: [{ data: { employee_id: "a" } }, { data: { employee_id: "a" } }], totalCount: 2, hasMore: false } as never);

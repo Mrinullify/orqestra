@@ -15,6 +15,13 @@ describe("selectCopilotToolNames", () => {
             .toEqual(["run_multi_step_analytics"]);
     });
 
+    it("routes active-versus-exited workforce questions to multi-step analytics", () => {
+        expect(selectCopilotToolNames("How many employees are currently active and how many have exited?"))
+            .toEqual(["run_multi_step_analytics"]);
+        expect(selectCopilotToolNames("Compare hires and exits over the last six months."))
+            .toEqual(["run_multi_step_analytics", "run_dynamic_analytics"]);
+    });
+
     it("selects dynamic analytics for a single relative-date metric", () => {
         expect(selectCopilotToolNames("How many employees joined in the last six months?"))
             .toEqual(["run_dynamic_analytics"]);

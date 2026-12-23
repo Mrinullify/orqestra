@@ -32,7 +32,7 @@ export function calculateAnalyticalValue(
             break;
         case "percentage_change":
             if (right === 0) return { value: null, warning: "Percentage change is undefined because the baseline is zero." };
-            value = ((left - right) / Math.abs(right)) * 100;
+            value = ((left - right) / right) * 100;
             break;
         case "absolute_difference": value = Math.abs(left - right); break;
         default: {

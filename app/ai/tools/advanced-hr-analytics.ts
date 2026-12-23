@@ -81,9 +81,19 @@ function requireField(row: Record<string, unknown>, field: string): unknown {
     return row[field];
 }
 
+function isMissingDateValue(value: unknown): boolean {
+    return value === null || value === undefined
+        || (typeof value === "string" && ["", "null", "none", "n/a"].includes(value.trim().toLowerCase()));
+}
+
 function asDate(value: unknown, field: string): string {
-    if (typeof value !== "string" || !value.trim()) throw new Error('Column "' + field + '" contains a missing or non-text date.');
-    return value;
+    if (typeof value !== "string" || isMissingDateValue(value)) {
+        throw new Error('Column "' + field + '" contains a missing or non-text date.');
+    }
+    const normalized = value.trim();
+    const parsed = Date.parse(normalized);
+    if (!Number.isFinite(parsed)) throw new Error('Column "' + field + '" contains an invalid date.');
+    return normalized;
 }
 
 function asOptionalNumber(value: unknown): number {
@@ -102,8 +112,9 @@ export async function executeAdvanced(context: ToolContext, input: AdvancedInput
         const intervals = left.map((row) => ({
             employeeId: String(requireField(row, input.employeeIdColumn) ?? ""),
             hireDate: asDate(requireField(row, input.hireDateColumn), input.hireDateColumn),
-            exitDate: row[input.exitDateColumn] === null || row[input.exitDateColumn] === undefined
-                || row[input.exitDateColumn] === "" ? null : asDate(row[input.exitDateColumn], input.exitDateColumn),
+            exitDate: isMissingDateValue(row[input.exitDateColumn])
+                ? null
+                : asDate(row[input.exitDateColumn], input.exitDateColumn),
         }));
         const nullExitDateCount = intervals.filter((row) => !row.exitDate).length;
         if (input.operation === "cohort_retention") {

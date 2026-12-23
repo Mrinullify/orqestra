@@ -91,7 +91,7 @@ function asNumber(value: unknown, field: string): number {
     return parsed;
 }
 
-async function executeAdvanced(context: ToolContext, input: AdvancedInput) {
+export async function executeAdvanced(context: ToolContext, input: AdvancedInput) {
     if (input.operation === "cross_dataset_join" && input.rightDataSourceId === input.dataSourceId) {
         throw new Error("Cross-dataset analysis requires two different datasets.");
     }

@@ -74,6 +74,7 @@ export const multiStepAnalyticsSchema = z.object({
     steps: z.array(z.discriminatedUnion("type", [
         queryStepSchema,
         calculationStepSchema,
+        groupedCalculationStepSchema,
     ])).min(2).max(10),
 }).strict().refine(
     (input) => input.steps.filter((step) => step.type === "query").length <= 5,

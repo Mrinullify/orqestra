@@ -100,6 +100,9 @@ export function validateAnalyticalPlanColumns(
     for (const [index, filter] of plan.filters.entries()) {
         assertColumn(filter.column, `filters[${index}]`);
         const type = columns.get(filter.column);
+        if (Array.isArray(filter.value) !== (filter.operator === "in")) {
+            errors.push(`filters[${index}] must use an array only with the in operator.`);
+        }
         if (type === "number" && filter.value !== null && filter.operator !== "in" && (
             typeof filter.value !== "number"
             && (typeof filter.value !== "string" || filter.value.trim() === "" || !Number.isFinite(Number(filter.value)))

@@ -10,6 +10,7 @@ describe("calculateAnalyticalValue", () => {
         expect(calculateAnalyticalValue("percent_of", 25, 100)).toEqual({ value: 25 });
         expect(calculateAnalyticalValue("percentage_change", 110, 100)).toEqual({ value: 10 });
         expect(calculateAnalyticalValue("percentage_change", 90, 100)).toEqual({ value: -10 });
+        expect(calculateAnalyticalValue("percentage_change", -50, -100)).toEqual({ value: -50 });
     });
 
     it("returns an explicit unavailable result for zero denominators", () => {

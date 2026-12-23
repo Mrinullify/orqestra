@@ -283,7 +283,8 @@ export async function POST(request: Request) {
         let historyChars = 0;
         for (const item of [...parsed.data.history].reverse()) {
             if (boundedHistory.length >= MAX_HISTORY_MESSAGES || historyChars >= MAX_HISTORY_CHARS) break;
-            const content = item.content.slice(0, MAX_HISTORY_MESSAGE_CHARS);
+            const remainingHistoryChars = MAX_HISTORY_CHARS - historyChars;
+            const content = item.content.slice(0, Math.min(MAX_HISTORY_MESSAGE_CHARS, remainingHistoryChars));
             if (!content.trim()) continue;
             boundedHistory.unshift({ role: item.role, content });
             historyChars += content.length;

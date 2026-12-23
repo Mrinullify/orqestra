@@ -65,6 +65,21 @@ describe("analyticalPlanSchema", () => {
         ]));
     });
 
+    it("validates a shared date anchor column", () => {
+        const plan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            relativeDateFilters: [{
+                column: "joining_date",
+                anchorColumn: "joining_date",
+                amount: 6,
+                unit: "months",
+                anchor: "dataset_max",
+            }],
+        });
+        expect(validateAnalyticalPlanColumns(plan, schema)).toEqual([]);
+    });
+
     it("allows MIN and MAX on date columns while keeping SUM and AVG numeric-only", () => {
         const datePlan = analyticalPlanSchema.parse({
             dataSourceId: "dataset-1",

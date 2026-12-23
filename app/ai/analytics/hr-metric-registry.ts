@@ -68,7 +68,7 @@ export const HR_METRIC_REGISTRY: readonly HrMetricDefinition[] = [
         description: "Average workforce size over the reporting period.",
         formula: "AVERAGE(daily_headcount) or (opening_headcount + closing_headcount) / 2",
         requiredSemantics: ["opening_headcount", "closing_headcount"],
-        caveats: ["The endpoint average is an approximation when daily or periodic snapshots are unavailable.", "Opening and closing populations must use the same inclusion rules."],
+        caveats: ["The endpoint average is an approximation when daily or periodic snapshots are unavailable.", "Opening and closing populations must use the same inclusion rules.", "A current roster alone cannot reconstruct historical headcount."],
     },
     {
         id: "headcount",

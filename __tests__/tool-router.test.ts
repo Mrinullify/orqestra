@@ -37,6 +37,11 @@ describe("selectCopilotToolNames", () => {
             .toEqual(["run_dynamic_analytics"]);
     });
 
+    it("routes 'at each job level' to grouped analytics", () => {
+        expect(selectCopilotToolNames("How many employees are at each job level?"))
+            .toEqual(["group_company_data"]);
+    });
+
     it("selects the smallest straightforward tool", () => {
         expect(selectCopilotToolNames("How many employees are in the dataset?"))
             .toEqual(["aggregate_company_data"]);

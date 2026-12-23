@@ -289,7 +289,7 @@ export async function POST(request: Request) {
         const messages: LlmMessage[] = [
             {
                 role: "system",
-                content: `${coreSystemPrompt}${needsAnalyticalGuidance ? "\\n\\n" + analyticalGuidance : ""}${roleInstruction}\\n\\nAvailable dataset context (trusted server-provided metadata):\\n${datasetContextText}`,
+                content: `${coreSystemPrompt}${needsAnalyticalGuidance ? "\n\n" + analyticalGuidance : ""}${roleInstruction}\n\nAvailable dataset context (trusted server-provided metadata):\n${datasetContextText}`,
             },
             ...boundedHistory,
             { role: "user", content: parsed.data.message },
@@ -297,7 +297,10 @@ export async function POST(request: Request) {
         console.info(`[AI ${context.requestId}] planner tools: ${tools.map((tool) => tool.function.name).join(", ")}`);
         // Use true word boundaries so natural-language chart requests are detected.
         const chartRequested = /\b(chart|graph|plot|visuali[sz]e|visualization)\b/i.test(parsed.data.message);
-        const modelTier = selectLlmModelTier(parsed.data.message);
+        const selectedToolNames = tools.map((tool) => tool.function.name);
+        const modelTier = selectedToolNames.some((name) =>
+            name === "run_multi_step_analytics" || name === "run_advanced_hr_analytics",
+        ) ? "complex" : selectLlmModelTier(parsed.data.message);
         console.info(`[AI ${context.requestId}] selected model tier: ${modelTier}`);
         const response = await generateResponse(messages, tools, { model: modelTier });
 

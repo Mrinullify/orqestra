@@ -83,12 +83,23 @@ const AI_ANALYTICS_TOOLS = new Set([
     "group_company_data",
 ]);
 
-// Conservative character budgets provide a predictable upper bound before
-// the provider request is sent (characters are an approximation, not tokens).
-const MAX_HISTORY_CHARS = 4_000;
-const MAX_HISTORY_MESSAGES = 6;
-const MAX_HISTORY_MESSAGE_CHARS = 1_000;
-const MAX_PLANNER_CONTEXT_CHARS = 36_000;
+// The model's context window is approximately 8k tokens. Keep the estimated
+// input below 5.5k so completion tokens and provider-side framing have room.
+// UTF-8 bytes / 2 is intentionally conservative for English, JSON, and schemas;
+// it is a safety estimator, not a substitute for the provider's exact tokenizer.
+const MAX_PLANNER_INPUT_TOKEN_ESTIMATE = 5_500;
+const MAX_HISTORY_TOKEN_ESTIMATE = 500;
+const MAX_HISTORY_MESSAGES = 4;
+const MAX_HISTORY_MESSAGE_TOKEN_ESTIMATE = 160;
+
+function estimateConservativeTokens(value: string): number {
+    return Math.ceil(Buffer.byteLength(value, "utf8") / 2);
+}
+
+function estimatePlannerInputTokens(messages: LlmMessage[], tools: LlmTool[]): number {
+    const serialized = JSON.stringify({ messages, tools });
+    return estimateConservativeTokens(serialized);
+}
 
 const coreSystemPrompt = `
 You are Orqestra Copilot, an internal HR business analytics assistant.
@@ -280,14 +291,20 @@ export async function POST(request: Request) {
         // Keep recent conversation context bounded. Older assistant output can
         // contain large tables, so each message and the total history are capped.
         const boundedHistory: LlmMessage[] = [];
-        let historyChars = 0;
+        let historyTokenEstimate = 0;
         for (const item of [...parsed.data.history].reverse()) {
-            if (boundedHistory.length >= MAX_HISTORY_MESSAGES || historyChars >= MAX_HISTORY_CHARS) break;
-            const remainingHistoryChars = MAX_HISTORY_CHARS - historyChars;
-            const content = item.content.slice(0, Math.min(MAX_HISTORY_MESSAGE_CHARS, remainingHistoryChars));
+            if (boundedHistory.length >= MAX_HISTORY_MESSAGES
+                || historyTokenEstimate >= MAX_HISTORY_TOKEN_ESTIMATE) break;
+            const remainingTokens = Math.min(
+                MAX_HISTORY_MESSAGE_TOKEN_ESTIMATE,
+                MAX_HISTORY_TOKEN_ESTIMATE - historyTokenEstimate,
+            );
+            const maxMessageBytes = remainingTokens * 2;
+            const content = item.content.slice(0, maxMessageBytes);
             if (!content.trim()) continue;
+            const messageTokens = estimateConservativeTokens(content);
             boundedHistory.unshift({ role: item.role, content });
-            historyChars += content.length;
+            historyTokenEstimate += messageTokens;
         }
 
         const historyContext = boundedHistory.map((item) =>
@@ -309,29 +326,29 @@ export async function POST(request: Request) {
             ...(historyMessage ? [historyMessage] : []),
             currentQuestion,
         ];
-        const plannerContextSize = () =>
-            messages.reduce((total, message) => total + (message.content?.length ?? 0), 0)
-            + JSON.stringify(tools).length;
+        const plannerContextSize = () => estimatePlannerInputTokens(messages, tools);
 
-        // Preserve the trusted schema, instructions, tools, and current question.
-        // Conversation history is discarded first if the request is too large.
-        if (plannerContextSize() > MAX_PLANNER_CONTEXT_CHARS && historyMessage) {
+        // Preserve trusted instructions, schema, tools, and the current question.
+        // History is optional: remove it before considering any trusted context.
+        if (plannerContextSize() > MAX_PLANNER_INPUT_TOKEN_ESTIMATE && historyMessage) {
             messages = [systemMessage, currentQuestion];
         }
-        if (plannerContextSize() > MAX_PLANNER_CONTEXT_CHARS) {
-            console.warn(`[AI ${context.requestId}] planner context exceeded safe character budget`, {
-                contextChars: plannerContextSize(),
-                maxContextChars: MAX_PLANNER_CONTEXT_CHARS,
-                schemaChars: datasetContextText.length,
-                toolDefinitionChars: JSON.stringify(tools).length,
+        const estimatedInputTokens = plannerContextSize();
+        if (estimatedInputTokens > MAX_PLANNER_INPUT_TOKEN_ESTIMATE) {
+            console.warn(`[AI ${context.requestId}] planner exceeded conservative input-token budget`, {
+                estimatedInputTokens,
+                maxInputTokenEstimate: MAX_PLANNER_INPUT_TOKEN_ESTIMATE,
+                systemPromptTokenEstimate: estimateConservativeTokens(systemMessage.content ?? ""),
+                schemaTokenEstimate: estimateConservativeTokens(datasetContextText),
+                toolDefinitionTokenEstimate: estimateConservativeTokens(JSON.stringify(tools)),
             });
             return NextResponse.json(
-                { error: "This dataset's schema is too large to analyze safely in one request. Please use a narrower dataset.", requestId: context.requestId },
+                { error: "This dataset's schema and analytics tools exceed the safe AI context budget. Please use a narrower dataset.", requestId: context.requestId },
                 { status: 413 },
             );
         }
         console.info(`[AI ${context.requestId}] planner tools: ${tools.map((tool) => tool.function.name).join(", ")}`);
-        console.info(`[AI ${context.requestId}] planner context: ${plannerContextSize()} chars (history ${historyMessage && messages.includes(historyMessage) ? historyChars : 0} chars)`);
+        console.info(`[AI ${context.requestId}] planner context: approximately ${estimatedInputTokens} input tokens (history ${historyMessage && messages.includes(historyMessage) ? historyTokenEstimate : 0} estimated tokens)`);
         // Use true word boundaries so natural-language chart requests are detected.
         const chartRequested = /\b(chart|graph|plot|visuali[sz]e|visualization)\b/i.test(parsed.data.message);
         // Tool availability no longer signals question complexity: all safe

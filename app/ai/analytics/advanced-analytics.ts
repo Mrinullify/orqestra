@@ -101,6 +101,7 @@ export function joinDatasetRows<T extends Record<string, unknown>, U extends Rec
     if (leftRows.length + rightRows.length > maxRows) throw new Error("Cross-dataset join exceeds the configured row safety limit.");
     const index = new Map<unknown, U>();
     for (const row of rightRows) {
+        if (!(joinKey in row)) throw new Error("Right dataset does not contain the requested join key column.");
         const key = row[joinKey];
         if (key === null || key === undefined || key === "") continue;
         if (index.has(key)) throw new Error("Right dataset join key is not unique; refusing an ambiguous join.");
@@ -109,6 +110,7 @@ export function joinDatasetRows<T extends Record<string, unknown>, U extends Rec
     const seen = new Set<unknown>();
     const joined: Array<{ left: T; right: U }> = [];
     for (const row of leftRows) {
+        if (!(joinKey in row)) throw new Error("Left dataset does not contain the requested join key column.");
         const key = row[joinKey];
         if (key === null || key === undefined || key === "") continue;
         if (seen.has(key)) throw new Error("Left dataset join key is not unique; refusing an ambiguous join.");

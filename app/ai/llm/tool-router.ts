@@ -23,7 +23,9 @@ export function selectCopilotToolNames(question: string): string[] {
     // A current active/exited split is a single grouped status count when the
     // selected roster exposes employment_status; avoid unnecessary multi-step plans.
     if (statusBreakdown) return ["group_company_data"];
-    if (multiStep) return ["run_multi_step_analytics", ...(relativeDate ? ["run_dynamic_analytics"] : [])];
+    // Multi-step query plans already support relativeDateFilters; exposing
+    // the standalone dynamic tool as well only wastes prompt tokens.
+    if (multiStep) return ["run_multi_step_analytics"];
     if (relativeDate) return ["run_dynamic_analytics"];
     if (grouped) return ["group_company_data"];
     if (threshold) return ["compare_company_data"];

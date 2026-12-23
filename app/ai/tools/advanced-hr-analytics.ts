@@ -103,16 +103,22 @@ export async function executeAdvanced(context: ToolContext, input: AdvancedInput
             exitDate: row[input.exitDateColumn] === null || row[input.exitDateColumn] === undefined
                 || row[input.exitDateColumn] === "" ? null : asDate(row[input.exitDateColumn], input.exitDateColumn),
         }));
+        const missingExitDateCount = intervals.filter((row) => !row.exitDate).length;
         if (input.operation === "cohort_retention") {
+            const result = calculateCohortRetention(intervals, input.cohortStart, input.cohortEnd, input.asOfDate, input.followUpDays);
             return {
                 operation: input.operation,
-                ...calculateCohortRetention(intervals, input.cohortStart, input.cohortEnd, input.asOfDate, input.followUpDays),
+                ...result,
                 sourceRowCount: left.length,
+                missingExitDateCount,
+                dataCoverageCaveat: "Null exit dates are treated as still employed; verify that exit events are completely captured.",
             };
         }
         const result = reconstructHeadcount(intervals, input.asOfDate);
         return { operation: input.operation, headcount: result.headcount,
-            excludedInvalidRows: result.excludedInvalidRows, sourceRowCount: left.length };
+            excludedInvalidRows: result.excludedInvalidRows, sourceRowCount: left.length,
+            missingExitDateCount,
+            dataCoverageCaveat: "Null exit dates are treated as active employees; historical accuracy depends on complete exit capture." };
     }
 
     if (input.operation === "correlation") {

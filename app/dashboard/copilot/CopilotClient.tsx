@@ -110,7 +110,7 @@ export default function CopilotClient({ datasets }: { datasets: DatasetOption[] 
                     history: messages
                         .filter((item) => !item.transient && !item.excludeFromContext)
                         .slice(-8)
-                        .map((item) => ({ role: item.role, content: item.content })),
+                        .map((item) => ({ role: item.role, content: item.content.slice(0, 1_600) })),
                 }),
             });
 

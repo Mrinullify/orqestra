@@ -191,19 +191,22 @@ function compactMultiStepResult(result: unknown): Record<string, unknown> | null
                 ...(typeof step.reportingPeriod === "string" ? { reportingPeriod: step.reportingPeriod } : {}),
                 ...(Array.isArray(step.resolvedDateFilters) ? { resolvedDateFilters: step.resolvedDateFilters } : {}),
             };
-        } else if (typeof step.value === "number") {
+        } else if ("value" in step && (typeof step.value === "number" || step.value === null)) {
             compactResults[stepId] = {
                 value: step.value,
                 operation: step.operation,
                 inputs: step.inputs,
+                ...(typeof step.warning === "string" ? { warning: step.warning } : {}),
             };
         }
     }
 
     return {
+        analysis: record.analysis,
         stepCount: record.stepCount,
         queryCount: record.queryCount,
         results: compactResults,
+        ...(Array.isArray(record.warnings) ? { warnings: record.warnings } : {}),
     };
 }
 

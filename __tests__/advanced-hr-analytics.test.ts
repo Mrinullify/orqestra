@@ -30,4 +30,20 @@ describe("advanced HR analytics execution", () => {
             operation: "cross_dataset_join", dataSourceId: "left", rightDataSourceId: "right", joinKey: "employee_id",
         })).rejects.toThrow("not unique");
     });
+
+    it("computes a relationship after a validated cross-dataset join", async () => {
+        queryMock.mockResolvedValueOnce({
+            rows: [{ data: { employee_id: "a", salary: 10 } }, { data: { employee_id: "b", salary: 20 } }, { data: { employee_id: "c", salary: 30 } }],
+            totalCount: 3, hasMore: false,
+        } as never).mockResolvedValueOnce({
+            rows: [{ data: { employee_id: "a", rating: 1 } }, { data: { employee_id: "b", rating: 2 } }, { data: { employee_id: "c", rating: 3 } }],
+            totalCount: 3, hasMore: false,
+        } as never);
+        const result = await executeAdvanced(context, {
+            operation: "cross_dataset_join", dataSourceId: "left", rightDataSourceId: "right",
+            joinKey: "employee_id", leftValueColumn: "salary", rightValueColumn: "rating",
+        });
+        expect(result).toMatchObject({ matchedRowCount: 3, relationship: { coefficient: 1, sampleSize: 3 } });
+    });
+
 });

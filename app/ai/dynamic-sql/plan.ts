@@ -18,6 +18,7 @@ export const analyticalPlanSchema = z.object({
     }).strict()).max(20).default([]),
     relativeDateFilters: z.array(z.object({
         column: z.string().min(1),
+        anchorColumn: z.string().min(1).optional(),
         amount: z.number().int().min(1).max(120),
         unit: z.enum(["days", "weeks", "months", "quarters", "years"]),
         anchor: z.enum(["dataset_max", "current_date"]),
@@ -87,6 +88,13 @@ export function validateAnalyticalPlanColumns(
         const type = columns.get(filter.column);
         if (columns.has(filter.column) && type !== "date") {
             errors.push(`relativeDateFilters[${index}] requires a date column; "${filter.column}" is typed ${type}.`);
+        }
+        if (filter.anchorColumn) {
+            assertColumn(filter.anchorColumn, `relativeDateFilters[${index}].anchorColumn`);
+            const anchorType = columns.get(filter.anchorColumn);
+            if (columns.has(filter.anchorColumn) && anchorType !== "date") {
+                errors.push(`relativeDateFilters[${index}].anchorColumn requires a date column; "${filter.anchorColumn}" is typed ${anchorType}.`);
+            }
         }
     }
     for (const [index, filter] of plan.filters.entries()) {

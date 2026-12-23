@@ -84,11 +84,10 @@ function asDate(value: unknown, field: string): string {
     return value;
 }
 
-function asNumber(value: unknown, field: string): number {
+function asOptionalNumber(value: unknown): number {
     const parsed = typeof value === "number" ? value
         : typeof value === "string" && value.trim() ? Number(value) : Number.NaN;
-    if (!Number.isFinite(parsed)) throw new Error('Column "' + field + '" contains a missing or non-numeric value.');
-    return parsed;
+    return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
 export async function executeAdvanced(context: ToolContext, input: AdvancedInput) {
@@ -117,9 +116,12 @@ export async function executeAdvanced(context: ToolContext, input: AdvancedInput
     }
 
     if (input.operation === "correlation") {
-        const pairs = left.map((row) => ({ x: asNumber(requireField(row, input.xColumn), input.xColumn),
-            y: asNumber(requireField(row, input.yColumn), input.yColumn) }));
-        return { operation: input.operation, ...calculatePearsonCorrelation(pairs) };
+        const pairs = left.map((row) => ({
+            x: asOptionalNumber(requireField(row, input.xColumn)),
+            y: asOptionalNumber(requireField(row, input.yColumn)),
+        }));
+        const result = calculatePearsonCorrelation(pairs);
+        return { operation: input.operation, ...result, excludedIncompletePairs: pairs.length - result.sampleSize };
     }
 
     const right = await readDatasetRows(context, input.rightDataSourceId, input.rightReportingPeriod);

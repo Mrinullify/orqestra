@@ -184,14 +184,11 @@ function compactMultiStepResult(result: unknown): Record<string, unknown> | null
         const step = rawStep as Record<string, unknown>;
         if (Array.isArray(step.rows)) {
             compactResults[stepId] = {
-                rows: step.rows.slice(0, 15),
+                rows: step.rows.slice(0, 100),
                 returnedRowCount: step.rows.length,
-                truncatedForInterpretation: step.rows.length > 15,
-                ...(typeof step.datasetName === "string" ? { datasetName: step.datasetName } : {}),
-                ...(typeof step.reportingPeriod === "string" ? { reportingPeriod: step.reportingPeriod } : {}),
-                ...(Array.isArray(step.resolvedDateFilters) ? { resolvedDateFilters: step.resolvedDateFilters } : {}),
+                ...(Array.isArray(step.warnings) ? { warnings: step.warnings } : {}),
             };
-        } else if (Array.isArray(step.rows)) {\n            compactResults[stepId] = { rows: step.rows.slice(0, 100), returnedRowCount: step.rows.length, ...(Array.isArray(step.warnings) ? { warnings: step.warnings } : {}) };\n        } else if ("value" in step && (typeof step.value === "number" || step.value === null)) {
+        }        } else if ("value" in step && (typeof step.value === "number" || step.value === null)) {
             compactResults[stepId] = {
                 value: step.value,
                 operation: step.operation,

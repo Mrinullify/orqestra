@@ -19,7 +19,7 @@ export function calculateAnalyticalValue(
         case "subtract": value = left - right; break;
         case "multiply": value = left * right; break;
         case "divide":
-            if (right === 0) throw new Error("Cannot divide by zero in an analytical calculation.");
+            if (right === 0) throw new Error("Division by zero is invalid; cannot divide by zero in an analytical calculation.");
             value = left / right;
             break;
         case "ratio":

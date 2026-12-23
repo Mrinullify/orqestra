@@ -22,7 +22,7 @@ describe("selectCopilotToolNames", () => {
 
     it("keeps hire-versus-exit event comparisons on the multi-step path", () => {
         expect(selectCopilotToolNames("Compare hires and exits over the last six months."))
-            .toEqual(["run_multi_step_analytics", "run_dynamic_analytics"]);
+            .toEqual(["run_multi_step_analytics"]);
     });
 
     it("selects dynamic analytics for a single relative-date metric", () => {

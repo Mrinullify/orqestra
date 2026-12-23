@@ -288,6 +288,7 @@ export async function executeDynamicAnalytics(
         dataSourceId: schema.dataSourceId,
         datasetName: schema.datasetName,
         reportingPeriod: plan.reportingPeriod ?? null,
+        resolvedDateFilters: resolvedRelativeFilters,
         rowCount: serializableRows.length,
         truncated: serializableRows.length >= MAX_RESULT_ROWS,
         rows: serializableRows,

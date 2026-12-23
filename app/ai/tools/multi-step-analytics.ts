@@ -63,7 +63,10 @@ export const multiStepAnalyticsSchema = z.object({
         queryStepSchema,
         calculationStepSchema,
     ])).min(2).max(10),
-}).strict();
+}).strict().refine(
+    (input) => input.steps.filter((step) => step.type === "query").length <= 5,
+    { message: "An analytical plan can contain at most five SQL query steps.", path: ["steps"] },
+);
 
 type MultiStepInput = z.infer<typeof multiStepAnalyticsSchema>;
 type ResultReference = z.infer<typeof resultReferenceSchema>;
@@ -80,11 +83,18 @@ function readNumericResult(
     const record = result as Record<string, unknown>;
     let value: unknown;
     if (Array.isArray(record.rows)) {
+        if (record.rows.length !== 1) {
+            throw new Error("Step \"" + reference.stepId + "\" must return exactly one row for a scalar calculation; it returned " + record.rows.length + ".");
+        }
         const firstRow = record.rows[0];
         if (!firstRow || typeof firstRow !== "object" || Array.isArray(firstRow)) {
-            throw new Error(`Step "${reference.stepId}" did not return a scalar result row.`);
+            throw new Error("Step \"" + reference.stepId + "\" did not return a scalar result row.");
         }
-        value = (firstRow as Record<string, unknown>)[reference.field];
+        const row = firstRow as Record<string, unknown>;
+        if (!(reference.field in row)) {
+            throw new Error("Step \"" + reference.stepId + "\" has no field \"" + reference.field + "\". Available fields: " + Object.keys(row).join(", ") + ".");
+        }
+        value = row[reference.field];
     } else if (reference.field === "value" && "value" in record) {
         // Calculation steps expose a single canonical numeric output.
         value = record.value;

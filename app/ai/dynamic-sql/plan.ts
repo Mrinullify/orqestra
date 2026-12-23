@@ -113,7 +113,7 @@ export function validateAnalyticalPlanColumns(
             const dateValues = Array.isArray(filter.value) ? filter.value : [filter.value];
             const invalidDate = dateValues.some((value) => value !== null && (
                 typeof value !== "string"
-                || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)
+                || !/^\d{4}-\d{2}-\d{2}$/.test(value)
                 || !Number.isFinite(Date.parse(value + "T00:00:00Z"))
                 || new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value
             ));

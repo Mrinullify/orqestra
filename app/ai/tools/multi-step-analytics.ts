@@ -76,7 +76,7 @@ function readNumericResult(
     return numeric;
 }
 
-function calculate(
+export function calculateAnalyticalValue(
     operation: z.infer<typeof calculationStepSchema>["operation"],
     left: number,
     right: number,
@@ -157,7 +157,7 @@ export async function executeMultiStepAnalytics(
     for (const step of calculationSteps) {
         const left = readNumericResult(results, step.left);
         const right = readNumericResult(results, step.right);
-        const calculated = calculate(step.operation, left, right);
+        const calculated = calculateAnalyticalValue(step.operation, left, right);
         if (calculated.warning) warnings.push(`${step.id}: ${calculated.warning}`);
         results[step.id] = {
             description: step.description,

@@ -65,6 +65,34 @@ describe("analyticalPlanSchema", () => {
         ]));
     });
 
+    it("accepts relative date intent only for date-typed columns", () => {
+        const validPlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            relativeDateFilters: [{
+                column: "joining_date",
+                amount: 6,
+                unit: "months",
+                anchor: "dataset_max",
+            }],
+        });
+        expect(validateAnalyticalPlanColumns(validPlan, schema)).toEqual([]);
+
+        const invalidPlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            relativeDateFilters: [{
+                column: "department",
+                amount: 6,
+                unit: "months",
+                anchor: "dataset_max",
+            }],
+        });
+        expect(validateAnalyticalPlanColumns(invalidPlan, schema)).toContain(
+            'relativeDateFilters[0] requires a date column; "department" is typed string.',
+        );
+    });
+
     it("requires a period for multi-import snapshot datasets", () => {
         const plan = analyticalPlanSchema.parse({
             dataSourceId: "dataset-1",

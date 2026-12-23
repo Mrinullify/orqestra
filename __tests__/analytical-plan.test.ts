@@ -65,6 +65,25 @@ describe("analyticalPlanSchema", () => {
         ]));
     });
 
+    it("allows MIN and MAX on date columns while keeping SUM and AVG numeric-only", () => {
+        const datePlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [
+                { operation: "min", column: "joining_date", alias: "first_joining_date" },
+                { operation: "max", column: "joining_date", alias: "latest_joining_date" },
+            ],
+        });
+        expect(validateAnalyticalPlanColumns(datePlan, schema)).toEqual([]);
+
+        const numericOnlyPlan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            metrics: [{ operation: "average", column: "joining_date", alias: "average_joining_date" }],
+        });
+        expect(validateAnalyticalPlanColumns(numericOnlyPlan, schema)).toContain(
+            'metrics[0] requires a numeric column; "joining_date" is typed date.',
+        );
+    });
+
     it("accepts relative date intent only for date-typed columns", () => {
         const validPlan = analyticalPlanSchema.parse({
             dataSourceId: "dataset-1",

@@ -333,10 +333,9 @@ export async function POST(request: Request) {
         console.info(`[AI ${context.requestId}] planner context: ${plannerContextSize()} chars (history ${historyMessage && messages.includes(historyMessage) ? historyChars : 0} chars)`);
         // Use true word boundaries so natural-language chart requests are detected.
         const chartRequested = /\b(chart|graph|plot|visuali[sz]e|visualization)\b/i.test(parsed.data.message);
-        const selectedToolNames = tools.map((tool) => tool.function.name);
-        const modelTier = selectedToolNames.some((name) =>
-            name === "run_multi_step_analytics" || name === "run_advanced_hr_analytics",
-        ) ? "complex" : selectLlmModelTier(parsed.data.message);
+        // Tool availability no longer signals question complexity: all safe
+        // analytics tools are exposed, so model tier is based on user intent only.
+        const modelTier = selectLlmModelTier(parsed.data.message);
         console.info(`[AI ${context.requestId}] selected model tier: ${modelTier}`);
         const response = await generateResponse(messages, tools, { model: modelTier });
 

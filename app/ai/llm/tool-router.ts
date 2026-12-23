@@ -7,8 +7,8 @@ export function selectCopilotToolNames(question: string): string[] {
     const text = question.toLowerCase();
 
     const advanced = /\b(cohort|retention|early attrition|historical headcount|headcount at|correlation|correlate|relationship between|cross[- ]dataset|join two datasets)\b/.test(text);
-    const statusBreakdown = /\\b(active|exited|terminated|inactive)\\b/.test(text)
-        && /\\b(and|versus|vs|compare|breakdown|how many|count)\\b/.test(text);
+    const statusBreakdown = /\b(active|exited|terminated|inactive)\b/.test(text)
+        && /\b(and|versus|vs|compare|breakdown|how many|count)\b/.test(text);
     const multiStep = /\b(keeping pace|versus|\bvs\.?\b|compare|comparison|compared with|difference between|net workforce|hiring.to.exit|hire.to.exit|attrition rate|trend|over time|month.over.month|quarter.over.quarter|increase|decrease|change between|relationship|correlation)\b/.test(text)
         || (/\b(hir(e|es|ing)|exit(s|ed)?)\b/.test(text) && /\b(and|versus|vs|compare|ratio|difference)\b/.test(text));
     const relativeDate = /\b(last|past|previous|prior|year to date|ytd|this quarter|previous quarter)\b/.test(text)

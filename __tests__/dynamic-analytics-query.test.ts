@@ -68,6 +68,21 @@ describe("dynamic analytics SQL filter generation", () => {
         expect(query.values).not.toContain("null");
     });
 
+    it("groups by select-list positions for parameterized JSON columns", () => {
+        const plan = analyticalPlanSchema.parse({
+            dataSourceId: "dataset-1",
+            groupBy: ["department"],
+            metrics: [{ operation: "count", alias: "employee_count" }],
+            filters: [],
+            orderBy: [{ field: "employee_count", direction: "desc" }],
+            limit: 100,
+        });
+        const query = buildDynamicAnalyticsQuery(plan, types, "org-1");
+
+        expect(query.sql).toContain("GROUP BY 1");
+        expect(query.sql).not.toContain('GROUP BY jsonb_extract_path_text("data"');
+    });
+
     it("rejects a literal null string for a date comparison", () => {
         expect(() => buildDynamicAnalyticsQuery(
             buildPlan({ column: "exit_date", operator: "eq", value: "null" }),

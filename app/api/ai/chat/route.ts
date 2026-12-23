@@ -185,6 +185,7 @@ function compactMultiStepResult(result: unknown): Record<string, unknown> | null
                 truncatedForInterpretation: step.rows.length > 15,
                 ...(typeof step.datasetName === "string" ? { datasetName: step.datasetName } : {}),
                 ...(typeof step.reportingPeriod === "string" ? { reportingPeriod: step.reportingPeriod } : {}),
+                ...(Array.isArray(step.resolvedDateFilters) ? { resolvedDateFilters: step.resolvedDateFilters } : {}),
             };
         } else if (typeof step.value === "number") {
             compactResults[stepId] = {

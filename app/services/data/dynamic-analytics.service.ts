@@ -37,7 +37,9 @@ function numericColumn(column: string): Prisma.Sql {
 }
 
 function dateColumn(column: string): Prisma.Sql {
-    return Prisma.sql`NULLIF(${jsonText(column)}, '')::date`;
+    // CSV imports can contain SQL NULL, empty strings, whitespace, or the
+    // literal text "null". Normalize all of them before PostgreSQL casts.
+    return Prisma.sql`NULLIF(NULLIF(LOWER(BTRIM(${jsonText(column)})), ''), 'null')::date`;
 }
 
 function buildFilter(filter: AnalyticalPlan["filters"][number], types: Map<string, string>): Prisma.Sql {
@@ -133,7 +135,7 @@ async function resolveRelativeDateFilters(
                 : Prisma.empty;
 
             const rows = await prisma.$queryRaw<Array<{ anchor_date: Date | string | null }>>(Prisma.sql`
-                SELECT MAX(NULLIF(BTRIM(jsonb_extract_path_text("data", ${filter.anchorColumn ?? filter.column})), '')::date) AS anchor_date
+                SELECT MAX(NULLIF(NULLIF(LOWER(BTRIM(jsonb_extract_path_text("data", ${filter.anchorColumn ?? filter.column}))), ''), 'null')::date) AS anchor_date
                 FROM "DataRecord"
                 WHERE "organizationId" = ${context.organizationId}
                   AND "dataSourceId" = ${plan.dataSourceId}

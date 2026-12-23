@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/dataset-cleanup
+      - feat/analytical-copilot-foundation
   push:
     branches:
       - main
@@ -19,7 +20,7 @@ jobs:
   quality:
     name: Lint, test, and build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Check out repository

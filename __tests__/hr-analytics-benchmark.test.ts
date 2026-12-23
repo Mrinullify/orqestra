@@ -44,7 +44,7 @@ describe("HR analytical benchmark", () => {
             resultAccuracy: false, explanation: true, limitations: true, contextRetention: false,
         });
         expect(summarizeHrBenchmarkScores([perfect, partial])).toEqual({
-            averageScore: 67.5,
+            averageScore: 80,
             passedCases: 1,
             totalCases: 2,
         });

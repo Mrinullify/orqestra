@@ -133,7 +133,7 @@ async function resolveRelativeDateFilters(
                 : Prisma.empty;
 
             const rows = await prisma.$queryRaw<Array<{ anchor_date: Date | string | null }>>(Prisma.sql`
-                SELECT MAX(NULLIF(BTRIM(jsonb_extract_path_text("data", ${filter.column})), '')::date) AS anchor_date
+                SELECT MAX(NULLIF(BTRIM(jsonb_extract_path_text("data", ${filter.anchorColumn ?? filter.column})), '')::date) AS anchor_date
                 FROM "DataRecord"
                 WHERE "organizationId" = ${context.organizationId}
                   AND "dataSourceId" = ${plan.dataSourceId}
@@ -239,7 +239,9 @@ export async function executeDynamicAnalytics(
     const requestedColumns = [
         ...plan.metrics.flatMap((metric) => metric.column ? [metric.column] : []),
         ...plan.filters.map((filter) => filter.column),
-        ...(plan.relativeDateFilters ?? []).map((filter) => filter.column),
+        ...(plan.relativeDateFilters ?? []).flatMap((filter) =>
+            filter.anchorColumn ? [filter.column, filter.anchorColumn] : [filter.column],
+        ),
         ...plan.groupBy,
     ];
     await assertDatasetColumns(context, plan.dataSourceId, requestedColumns);

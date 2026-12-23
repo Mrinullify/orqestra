@@ -272,7 +272,7 @@ export async function POST(request: Request) {
 
         const tools = buildToolDefinitions(context, parsed.data.message);
         const needsAnalyticalGuidance = tools.some((tool) =>
-            ["run_dynamic_analytics", "run_multi_step_analytics", "run_advanced_hr_analytics"].includes(tool.function.name),
+            ["run_multi_step_analytics", "run_advanced_hr_analytics"].includes(tool.function.name),
         );
 
         // Keep recent conversation context bounded. Older assistant output can

@@ -6,6 +6,7 @@ import type { ServiceContext } from "@/app/lib/ai/types";
 import {
     assertDatasetColumns,
     assertDatasetNumericColumns,
+    assertDatasetMinMaxColumns,
     assertReportingPeriodSelection,
 } from "@/app/services/data/dataset-schema.service";
 import { getSelectedDatasetSchemaContext } from "@/app/services/data/schema-context.service";
@@ -85,7 +86,10 @@ function buildFilter(filter: AnalyticalPlan["filters"][number], types: Map<strin
     return Prisma.sql`${left} ${operator} ${normalizedValue}`;
 }
 
-function buildMetric(metric: AnalyticalPlan["metrics"][number]): Prisma.Sql {
+function buildMetric(
+    metric: AnalyticalPlan["metrics"][number],
+    columnTypes: Map<string, string>,
+): Prisma.Sql {
     const alias = Prisma.raw(quoteIdentifier(metric.alias));
     if (metric.operation === "count") {
         return metric.column
@@ -93,7 +97,9 @@ function buildMetric(metric: AnalyticalPlan["metrics"][number]): Prisma.Sql {
             : Prisma.sql`COUNT(*) AS ${alias}`;
     }
     if (!metric.column) throw new Error("Aggregate metric requires a column.");
-    const value = numericColumn(metric.column);
+    const isDateMinMax = columnTypes.get(metric.column) === "date"
+        && (metric.operation === "min" || metric.operation === "max");
+    const value = isDateMinMax ? dateColumn(metric.column) : numericColumn(metric.column);
     const operation = {
         sum: Prisma.sql`SUM(${value})`,
         average: Prisma.sql`AVG(${value})`,
@@ -169,7 +175,7 @@ export function buildDynamicAnalyticsQuery(
         ...plan.groupBy.map((column) =>
             Prisma.sql`${jsonText(column)} AS ${Prisma.raw(quoteIdentifier(column))}`,
         ),
-        ...plan.metrics.map(buildMetric),
+        ...plan.metrics.map((metric) => buildMetric(metric, columnTypes)),
     ];
     const whereParts: Prisma.Sql[] = [
         Prisma.sql`"organizationId" = ${organizationId}`,
@@ -240,7 +246,15 @@ export async function executeDynamicAnalytics(
     await assertDatasetNumericColumns(
         context,
         plan.dataSourceId,
-        plan.metrics.filter((metric) => metric.operation !== "count" && metric.column)
+        plan.metrics
+            .filter((metric) => (metric.operation === "sum" || metric.operation === "average") && metric.column)
+            .map((metric) => metric.column!),
+    );
+    await assertDatasetMinMaxColumns(
+        context,
+        plan.dataSourceId,
+        plan.metrics
+            .filter((metric) => (metric.operation === "min" || metric.operation === "max") && metric.column)
             .map((metric) => metric.column!),
     );
     await assertReportingPeriodSelection(context, plan.dataSourceId, plan.reportingPeriod);

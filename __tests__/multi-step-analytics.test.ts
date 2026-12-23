@@ -41,6 +41,7 @@ describe("multi-step analytics orchestration", () => {
             .mockResolvedValueOnce({ rows: [{ total: 57 }] } as never);
 
         const result = await executeMultiStepAnalytics(context, {
+            analysis: { intent: "comparison", objective: "Test analytical execution", population: "Test dataset", evidenceNeeded: [], limitationChecks: [] },
             steps: [
                 { id: "new_hires", type: "query", description: "Count hires", plan: queryPlan() },
                 { id: "exits", type: "query", description: "Count exits", plan: queryPlan() },
@@ -73,6 +74,7 @@ describe("multi-step analytics orchestration", () => {
     it("rejects duplicate step IDs", async () => {
         executeMock.mockResolvedValue({ rows: [{ total: 1 }] } as never);
         await expect(executeMultiStepAnalytics(context, {
+            analysis: { intent: "comparison", objective: "Test analytical execution", population: "Test dataset", evidenceNeeded: [], limitationChecks: [] },
             steps: [
                 { id: "same", type: "query", description: "First", plan: queryPlan() },
                 { id: "same", type: "query", description: "Second", plan: queryPlan() },
@@ -83,6 +85,7 @@ describe("multi-step analytics orchestration", () => {
 
     it("rejects references to unknown steps", async () => {
         await expect(executeMultiStepAnalytics(context, {
+            analysis: { intent: "comparison", objective: "Test analytical execution", population: "Test dataset", evidenceNeeded: [], limitationChecks: [] },
             steps: [
                 { id: "query_one", type: "query", description: "Count hires", plan: queryPlan() },
                 {
@@ -100,6 +103,7 @@ describe("multi-step analytics orchestration", () => {
     it("rejects division by zero", async () => {
         executeMock.mockResolvedValue({ rows: [{ total: 0 }] } as never);
         await expect(executeMultiStepAnalytics(context, {
+            analysis: { intent: "comparison", objective: "Test analytical execution", population: "Test dataset", evidenceNeeded: [], limitationChecks: [] },
             steps: [
                 { id: "hires", type: "query", description: "Hires", plan: queryPlan() },
                 { id: "exits", type: "query", description: "Exits", plan: queryPlan() },
@@ -120,6 +124,7 @@ describe("multi-step analytics orchestration", () => {
             .mockResolvedValueOnce({ rows: [{ department: "Sales", total: 20 }, { department: "HR", total: 8 }] } as never)
             .mockResolvedValueOnce({ rows: [{ department: "HR", total: 10 }, { department: "Sales", total: 25 }] } as never);
         const result = await executeMultiStepAnalytics(context, {
+            analysis: { intent: "comparison", objective: "Test analytical execution", population: "Test dataset", evidenceNeeded: [], limitationChecks: [] },
             steps: [
                 { id: "current", type: "query", description: "Current period", plan: { ...queryPlan(), groupBy: ["department"] } },
                 { id: "baseline", type: "query", description: "Baseline period", plan: { ...queryPlan(), groupBy: ["department"] } },

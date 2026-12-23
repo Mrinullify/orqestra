@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { ToolDefinition, ToolContext } from "@/app/lib/ai/types";
 import { analyticalPlanSchema } from "@/app/ai/dynamic-sql/plan";
 import { executeDynamicAnalytics } from "@/app/services/data/dynamic-analytics.service";
+import { calculateAnalyticalValue } from "@/app/ai/analytics/calculations";
 
 const stepIdSchema = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
 const resultReferenceSchema = z.object({
@@ -74,39 +75,6 @@ function readNumericResult(
         throw new Error(`Step "${reference.stepId}" field "${reference.field}" is missing or not numeric.`);
     }
     return numeric;
-}
-
-export function calculateAnalyticalValue(
-    operation: z.infer<typeof calculationStepSchema>["operation"],
-    left: number,
-    right: number,
-): { value: number | null; warning?: string } {
-    let value: number;
-    switch (operation) {
-        case "add": value = left + right; break;
-        case "subtract": value = left - right; break;
-        case "multiply": value = left * right; break;
-        case "divide":
-            if (right === 0) throw new Error("Division by zero is not a valid calculation.");
-            value = left / right;
-            break;
-        case "ratio":
-            if (right === 0) return { value: null, warning: "Ratio is undefined because the denominator is zero." };
-            value = left / right;
-            break;
-        case "percent_of":
-            if (right === 0) return { value: null, warning: "Percentage is unavailable because the denominator is zero." };
-            value = (left / right) * 100;
-            break;
-        case "percentage_change":
-            if (right === 0) return { value: null, warning: "Percentage change is undefined because the baseline is zero." };
-            value = ((left - right) / Math.abs(right)) * 100;
-            break;
-        case "absolute_difference": value = Math.abs(left - right); break;
-        default: throw new Error("Unsupported analytical calculation.");
-    }
-    if (!Number.isFinite(value)) throw new Error("The analytical calculation produced a non-finite result.");
-    return { value };
 }
 
 export async function executeMultiStepAnalytics(

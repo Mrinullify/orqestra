@@ -132,7 +132,7 @@ describe("analyticalPlanSchema", () => {
             dataSourceId: "dataset-1",
             metrics: [{ operation: "count", alias: "employee_count" }],
         });
-        expect(validateAnalyticalPlanColumns(plan, schema)).toContain(
+        expect(validateAnalyticalPlanColumns(plan, { ...schema, activeImportCount: 2 })).toContain(
             "A reporting period is required for snapshot datasets with multiple active imports.",
         );
     });

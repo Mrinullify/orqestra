@@ -141,6 +141,22 @@ export async function executeMultiStepAnalytics(
         throw new Error("All SQL query steps must be declared before calculation steps.");
     }
 
+    const queryById = new Map(querySteps.map((step) => [step.id, step]));
+    for (const step of calculationSteps) {
+        if (step.type !== "grouped_calculation") continue;
+        for (const reference of [step.left, step.right]) {
+            const source = queryById.get(reference.stepId);
+            if (!source) throw new Error("Grouped calculations can reference only grouped SQL query steps.");
+            if (source.plan.groupBy.length !== step.groupBy.length
+                || source.plan.groupBy.some((column, index) => column !== step.groupBy[index])) {
+                throw new Error("Both grouped query steps must use the same groupBy columns in the same order as the grouped calculation.");
+            }
+            if (!source.plan.metrics.some((metric) => metric.alias === reference.field)) {
+                throw new Error("Grouped calculation metric references must match a selected query metric alias.");
+            }
+        }
+    }
+
     const queryIds = new Set(querySteps.map((step) => step.id));
     const calculatedIds = new Set<string>();
     for (const step of calculationSteps) {

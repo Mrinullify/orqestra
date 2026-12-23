@@ -100,11 +100,27 @@ export function validateAnalyticalPlanColumns(
     for (const [index, filter] of plan.filters.entries()) {
         assertColumn(filter.column, `filters[${index}]`);
         const type = columns.get(filter.column);
-        if (type === "number" && filter.operator !== "in" && (
+        if (Array.isArray(filter.value) !== (filter.operator === "in")) {
+            errors.push(`filters[${index}] must use an array only with the in operator.`);
+        }
+        if (type === "number" && filter.value !== null && filter.operator !== "in" && (
             typeof filter.value !== "number"
             && (typeof filter.value !== "string" || filter.value.trim() === "" || !Number.isFinite(Number(filter.value)))
         )) {
             errors.push(`filters[${index}] requires a finite numeric value.`);
+        }
+        if (filter.value === null && !["eq", "neq"].includes(filter.operator)) {
+            errors.push(`filters[${index}] can compare null only with eq or neq.`);
+        }
+        if (type === "date" && filter.value !== null) {
+            const dateValues = Array.isArray(filter.value) ? filter.value : [filter.value];
+            const invalidDate = dateValues.some((value) => value !== null && (
+                typeof value !== "string"
+                || !/^\d{4}-\d{2}-\d{2}$/.test(value)
+                || !Number.isFinite(Date.parse(value + "T00:00:00Z"))
+                || new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value
+            ));
+            if (invalidDate) errors.push(`filters[${index}] requires ISO dates in YYYY-MM-DD format; use null with eq/neq for missing dates.`);
         }
         if (["gt", "gte", "lt", "lte"].includes(filter.operator)
             && type !== "number" && type !== "date") {
@@ -114,7 +130,7 @@ export function validateAnalyticalPlanColumns(
             errors.push(`filters[${index}] contains requires a string column.`);
         }
         if (filter.operator === "in" && Array.isArray(filter.value) && type === "number") {
-            if (filter.value.some((value) =>
+            if (filter.value.some((value) => value !== null &&
                 typeof value !== "number"
                 && (typeof value !== "string" || value.trim() === "" || !Number.isFinite(Number(value)))
             )) {

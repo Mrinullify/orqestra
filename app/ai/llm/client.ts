@@ -16,7 +16,7 @@ const config = llmConfigSchema.parse({
     GROQ_COMPLEX_MODEL: process.env.GROQ_COMPLEX_MODEL ?? "openai/gpt-oss-120b",
 });
 
-const MAX_COMPLETION_TOKENS = 1024;
+const MAX_COMPLETION_TOKENS = 2048;
 const MAX_RATE_LIMIT_RETRIES = 1;
 const MAX_NETWORK_RETRIES = 2;
 const BASE_NETWORK_RETRY_DELAY_MS = 750;
@@ -75,6 +75,7 @@ export type LlmToolCall = {
 };
 
 export type LlmResponse = {
+    finishReason?: string;
     message: {
         role: "assistant";
         content: string | null;
@@ -217,7 +218,7 @@ async function callChatCompletions(
         }
 
         const json = (await response.json()) as {
-            choices?: Array<{ message?: LlmResponse["message"] }>;
+            choices?: Array<{ message?: LlmResponse["message"]; finish_reason?: string }>;
             usage?: LlmResponse["usage"];
         };
 
@@ -226,6 +227,7 @@ async function callChatCompletions(
 
         return {
             message: { ...message, role: "assistant" },
+            finishReason: json.choices?.[0]?.finish_reason,
             usage: json.usage,
         };
     }

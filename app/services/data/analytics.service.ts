@@ -18,9 +18,9 @@ export interface CompanyDataFilter {
 }
 
 function dateExpression(column: string) {
-    // Uploaded date columns are normalized to date-compatible values.
-    // NULLIF prevents empty strings from being cast as dates.
-    return Prisma.sql`NULLIF(BTRIM(jsonb_extract_path_text("data", ${column})), '')::date`;
+    // Imported CSVs can encode missing dates as SQL NULL, blanks, or the
+    // literal text "null". Normalize all representations before casting.
+    return Prisma.sql`NULLIF(NULLIF(LOWER(BTRIM(jsonb_extract_path_text("data", ${column}))), ''), 'null')::date`;
 }
 
 function numericExpression(column: string) {

@@ -133,6 +133,7 @@ export function buildCopilotTablePayload(
         };
     }
 
+
     if (toolName === "run_dynamic_analytics" && Array.isArray(record.rows)) {
         const rows = record.rows as Array<Record<string, unknown>>;
         const columns = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
@@ -223,6 +224,43 @@ export function formatCopilotToolResult(toolName: string, result: unknown): stri
             }),
             ...warnings.map((warning) => `Warning: ${warning}`),
         ].join("\n");
+    }
+
+    if (toolName === "run_advanced_hr_analytics") {
+        if (record.operation === "cohort_retention") {
+            const rate = typeof record.retentionRate === "number" ? record.retentionRate.toFixed(1) + "%" : "Unavailable";
+            return [
+                "Cohort retention: " + rate + ".",
+                "Retained: " + String(record.retained ?? "n/a") + " of " + String(record.eligibleCohortSize ?? "n/a") + " eligible cohort members.",
+                "Cohort size: " + String(record.cohortSize ?? "n/a") + "; immature members excluded: " + String(record.immature ?? "n/a") + ".",
+                typeof record.dataCoverageCaveat === "string" ? record.dataCoverageCaveat : "",
+                ...(Array.isArray(record.warnings) ? record.warnings.map(String) : []),
+            ].filter(Boolean).join("\n");
+        }
+        if (record.operation === "historical_headcount") {
+            return [
+                "Reconstructed headcount as of " + String(record.asOfDate ?? "the requested date") + ": " + String(record.headcount ?? "Unavailable") + ".",
+                "Source rows: " + String(record.sourceRowCount ?? "n/a") + "; invalid rows excluded: " + String(record.excludedInvalidRows ?? "n/a") + ".",
+                typeof record.dataCoverageCaveat === "string" ? record.dataCoverageCaveat : "",
+            ].filter(Boolean).join("\n");
+        }
+        if (record.operation === "correlation") {
+            return [
+                "Pearson correlation: " + (typeof record.coefficient === "number" ? record.coefficient.toFixed(3) : "Unavailable") + ".",
+                "Complete observations: " + String(record.sampleSize ?? "n/a") + "; incomplete pairs excluded: " + String(record.excludedIncompletePairs ?? 0) + ".",
+                typeof record.warning === "string" ? record.warning : "This is an association, not evidence of causation.",
+            ].join("\n");
+        }
+        if (record.operation === "cross_dataset_join") {
+            const relationship = record.relationship && typeof record.relationship === "object"
+                ? record.relationship as Record<string, unknown> : null;
+            return [
+                "Cross-dataset inner join completed.",
+                "Matched records: " + String(record.matchedRowCount ?? 0) + "; unmatched left: " + String(record.unmatchedLeftRows ?? 0) + "; unmatched right: " + String(record.unmatchedRightRows ?? 0) + ".",
+                relationship ? "Pearson correlation across matched records: " + (typeof relationship.coefficient === "number" ? relationship.coefficient.toFixed(3) : "Unavailable") + " (n=" + String(relationship.sampleSize ?? 0) + ")." : "",
+                "A join match is not proof that the datasets share complete or semantically equivalent populations.",
+            ].filter(Boolean).join("\n");
+        }
     }
 
     if (toolName === "run_dynamic_analytics" && Array.isArray(record.rows)) {

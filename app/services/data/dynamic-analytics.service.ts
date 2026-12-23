@@ -33,11 +33,26 @@ function jsonText(column: string): Prisma.Sql {
 }
 
 function numericColumn(column: string): Prisma.Sql {
-    return Prisma.sql`NULLIF(regexp_replace(${jsonText(column)}, '[,$£€₹[:space:]]', '', 'g'), '')::numeric`;
+    const cleaned = Prisma.sql`
+        regexp_replace(
+            NULLIF(NULLIF(LOWER(BTRIM(${jsonText(column)})), ''), 'null'),
+            '[,$£€₹[:space:]]',
+            '',
+            'g'
+        )
+    `;
+    return Prisma.sql`
+        CASE
+            WHEN ${cleaned} ~ '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)$'
+            THEN ${cleaned}::numeric
+            ELSE NULL
+        END
+    `;
 }
-
 function dateColumn(column: string): Prisma.Sql {
-    return Prisma.sql`NULLIF(${jsonText(column)}, '')::date`;
+    // CSV imports can contain SQL NULL, empty strings, whitespace, or the
+    // literal text "null". Normalize all of them before PostgreSQL casts.
+    return Prisma.sql`NULLIF(NULLIF(LOWER(BTRIM(${jsonText(column)})), ''), 'null')::date`;
 }
 
 function buildFilter(filter: AnalyticalPlan["filters"][number], types: Map<string, string>): Prisma.Sql {
@@ -49,19 +64,35 @@ function buildFilter(filter: AnalyticalPlan["filters"][number], types: Map<strin
             ? dateColumn(filter.column)
             : Prisma.sql`LOWER(BTRIM(COALESCE(${jsonText(filter.column)}, '')))`;
 
+    // SQL NULL must be expressed with IS NULL / IS NOT NULL. Binding JavaScript
+    // null (or the literal string "null") to a DATE comparison makes PostgreSQL
+    // attempt to cast the text "null" to date, producing SQLSTATE 22007.
+    if (value === null) {
+        if (filter.operator === "eq") return Prisma.sql`${left} IS NULL`;
+        if (filter.operator === "neq") return Prisma.sql`${left} IS NOT NULL`;
+        throw new Error("Null values support only eq and neq filters.");
+    }
+
     if (filter.operator === "contains") {
         if (typeof value !== "string") throw new Error("Contains filters require a text value.");
         return Prisma.sql`${left} ILIKE ${"%" + value + "%"}`;
     }
     if (filter.operator === "in") {
         if (!Array.isArray(value) || value.length === 0) throw new Error("IN filters require a non-empty value list.");
-        const values = value.map((item) =>
-            columnType === "number" ? Number(item) : String(item).toLowerCase().trim(),
+        const includesNull = value.some((item) => item === null);
+        const nonNullValues = value.filter((item) => item !== null).map((item) =>
+            columnType === "number" ? Number(item) : columnType === "date"
+                ? String(item)
+                : String(item).toLowerCase().trim(),
         );
-        if (values.some((item) => typeof item === "number" && !Number.isFinite(item))) {
+        if (nonNullValues.some((item) => typeof item === "number" && !Number.isFinite(item))) {
             throw new Error("Numeric filter values must be finite numbers.");
         }
-        return Prisma.sql`${left} IN (${Prisma.join(values)})`;
+        if (nonNullValues.length === 0) return Prisma.sql`${left} IS NULL`;
+        const membership = Prisma.sql`${left} IN (${Prisma.join(nonNullValues)})`;
+        return includesNull
+            ? Prisma.sql`(${membership} OR ${left} IS NULL)`
+            : membership;
     }
 
     const operators = {
@@ -82,6 +113,9 @@ function buildFilter(filter: AnalyticalPlan["filters"][number], types: Map<strin
             : String(value).toLowerCase().trim();
     if (typeof normalizedValue === "number" && !Number.isFinite(normalizedValue)) {
         throw new Error("Numeric filter values must be finite numbers.");
+    }
+    if (columnType === "date" && normalizedValue.toLowerCase() === "null") {
+        throw new Error('Date filter value "null" is invalid; use a null value with eq or neq.');
     }
     return Prisma.sql`${left} ${operator} ${normalizedValue}`;
 }
@@ -133,7 +167,7 @@ async function resolveRelativeDateFilters(
                 : Prisma.empty;
 
             const rows = await prisma.$queryRaw<Array<{ anchor_date: Date | string | null }>>(Prisma.sql`
-                SELECT MAX(NULLIF(BTRIM(jsonb_extract_path_text("data", ${filter.anchorColumn ?? filter.column})), '')::date) AS anchor_date
+                SELECT MAX(NULLIF(NULLIF(LOWER(BTRIM(jsonb_extract_path_text("data", ${filter.anchorColumn ?? filter.column}))), ''), 'null')::date) AS anchor_date
                 FROM "DataRecord"
                 WHERE "organizationId" = ${context.organizationId}
                   AND "dataSourceId" = ${plan.dataSourceId}
@@ -201,8 +235,11 @@ export function buildDynamicAnalyticsQuery(
         whereParts.push(buildFilter(filter, columnTypes));
     }
 
+    // Group by SELECT-list positions rather than repeating parameterized JSON
+    // extraction expressions. PostgreSQL treats separately bound path parameters
+    // as distinct expressions, even when their runtime values are identical.
     const groupBy = plan.groupBy.length
-        ? Prisma.sql`GROUP BY ${Prisma.join(plan.groupBy.map(jsonText))}`
+        ? Prisma.sql`GROUP BY ${Prisma.join(plan.groupBy.map((_, index) => Prisma.raw(String(index + 1))))}`
         : Prisma.empty;
     const orderBy = plan.orderBy.length
         ? Prisma.sql`ORDER BY ${Prisma.join(plan.orderBy.map((item) =>

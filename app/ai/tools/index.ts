@@ -4,6 +4,7 @@ import { employeeTools } from "./employees";
 import { queryCompanyDataTool } from "./company-data";
 import { dynamicAnalyticsTool } from "./dynamic-analytics";
 import { multiStepAnalyticsTool } from "./multi-step-analytics";
+import { advancedAnalyticsTool } from "./advanced-hr-analytics";
 import { listDataSourcesTool, inspectDataSourceTool } from "./data-sources";
 import {
     aggregateCompanyDataTool,
@@ -17,7 +18,7 @@ import { ApprovalRequiredError, requireApprovedAction } from "@/app/lib/ai/appro
 type RegisteredTool = ToolDefinition;
 
 export const toolRegistry = new Map<string, RegisteredTool>(
-    [...employeeTools, queryCompanyDataTool, dynamicAnalyticsTool, multiStepAnalyticsTool, listDataSourcesTool, inspectDataSourceTool, aggregateCompanyDataTool, compareCompanyDataTool, groupCompanyDataTool].map((tool) => [tool.name, tool]),
+    [...employeeTools, queryCompanyDataTool, dynamicAnalyticsTool, multiStepAnalyticsTool, advancedAnalyticsTool, listDataSourcesTool, inspectDataSourceTool, aggregateCompanyDataTool, compareCompanyDataTool, groupCompanyDataTool].map((tool) => [tool.name, tool]),
 );
 
 export async function executeTool(

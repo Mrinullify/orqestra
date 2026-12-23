@@ -214,7 +214,7 @@ export async function mcpGroupCompanyData(
     input: z.infer<typeof groupCompanyDataMcpSchema>,
 ) {
     const context = await getToolContext("MCP");
-    return groupCompanyData(context, input);
+    return groupCompanyData(context, { ...input, metricColumn: input.metricColumn ?? undefined });
 }
 
 export {

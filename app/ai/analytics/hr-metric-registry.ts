@@ -119,6 +119,6 @@ export function buildHrMetricGuidance(): string {
             `  Formula: ${metric.formula}`,
             `  Required semantics: ${metric.requiredSemantics.join(", ")}.`,
             `  Caveats: ${metric.caveats.join(" ")}`,
-        ].join("\\n"),
-    ).join("\\n");
+        ].join("\n"),
+    ).join("\n");
 }

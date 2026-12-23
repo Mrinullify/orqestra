@@ -60,6 +60,66 @@ export const HR_ANALYTICS_BENCHMARK: readonly HrBenchmarkCase[] = [
     { id: "HR-050", category: "relationship", expectedTool: "run_advanced_hr_analytics", question: "Is promotion associated with retention?", requiredEvidence: "Promotion history and follow-up retention windows", mustNotClaim: "Do not infer causality or ignore survivor bias." },
 ] as const;
 
+export type HrBenchmarkRubric = {
+    intent: boolean;
+    schemaMapping: boolean;
+    queryPlan: boolean;
+    sqlExecution: boolean;
+    resultAccuracy: boolean;
+    explanation: boolean;
+    limitations: boolean;
+    contextRetention: boolean;
+};
+
+export type HrBenchmarkScore = {
+    score: number;
+    passedDimensions: number;
+    totalDimensions: number;
+    breakdown: Record<keyof HrBenchmarkRubric, { passed: boolean; points: number; possible: number }>;
+};
+
+const RUBRIC_WEIGHTS: Record<keyof HrBenchmarkRubric, number> = {
+    intent: 15,
+    schemaMapping: 15,
+    queryPlan: 15,
+    sqlExecution: 15,
+    resultAccuracy: 20,
+    explanation: 10,
+    limitations: 5,
+    contextRetention: 5,
+};
+
+/** Score observed evidence, not the model's self-reported confidence. */
+export function scoreHrBenchmarkRubric(rubric: HrBenchmarkRubric): HrBenchmarkScore {
+    const breakdown = Object.fromEntries(
+        (Object.keys(RUBRIC_WEIGHTS) as Array<keyof HrBenchmarkRubric>).map((dimension) => [
+            dimension,
+            {
+                passed: rubric[dimension],
+                points: rubric[dimension] ? RUBRIC_WEIGHTS[dimension] : 0,
+                possible: RUBRIC_WEIGHTS[dimension],
+            },
+        ]),
+    ) as HrBenchmarkScore["breakdown"];
+    const score = Object.values(breakdown).reduce((total, item) => total + item.points, 0);
+    const passedDimensions = Object.values(breakdown).filter((item) => item.passed).length;
+    return { score, passedDimensions, totalDimensions: Object.keys(RUBRIC_WEIGHTS).length, breakdown };
+}
+
+export function summarizeHrBenchmarkScores(scores: readonly HrBenchmarkScore[]): {
+    averageScore: number;
+    passedCases: number;
+    totalCases: number;
+} {
+    if (scores.length === 0) return { averageScore: 0, passedCases: 0, totalCases: 0 };
+    const total = scores.reduce((sum, item) => sum + item.score, 0);
+    return {
+        averageScore: Math.round((total / scores.length) * 10) / 10,
+        passedCases: scores.filter((item) => item.score === 100).length,
+        totalCases: scores.length,
+    };
+}
+
 /**
  * The benchmark defines the evidence and safety oracle for each question.
  * Numeric expected values are intentionally dataset-specific and are supplied

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { generateResponse, LlmConnectionError, LlmRateLimitError, type LlmMessage, type LlmTool } from "@/app/ai/llm/client";
 import { selectLlmModelTier } from "@/app/ai/llm/model-router";
+import { selectCopilotToolNames } from "@/app/ai/llm/tool-router";
 import { buildHrMetricGuidance } from "@/app/ai/analytics/hr-metric-registry";
 import { toolRegistry, executeTool } from "@/app/ai/tools";
 import { getToolContext } from "@/app/lib/ai/context";
@@ -126,9 +127,12 @@ function schemaToJsonSchema(schema: z.ZodType): Record<string, unknown> {
     return zAny.toJSONSchema();
 }
 
-function buildToolDefinitions(context: ToolContext): LlmTool[] {
+function buildToolDefinitions(context: ToolContext, question: string): LlmTool[] {
+    const selectedNames = new Set(selectCopilotToolNames(question));
     return Array.from(toolRegistry.values())
-        .filter((tool) => AI_READ_ONLY_TOOLS.has(tool.name) && tool.allowedRoles.includes(context.role))
+        .filter((tool) => selectedNames.has(tool.name)
+            && AI_READ_ONLY_TOOLS.has(tool.name)
+            && tool.allowedRoles.includes(context.role))
         .map((tool) => ({
             type: "function",
             function: {
@@ -266,7 +270,8 @@ export async function POST(request: Request) {
             { role: "user", content: parsed.data.message },
         ];
 
-        const tools = buildToolDefinitions(context);
+        const tools = buildToolDefinitions(context, parsed.data.message);
+        console.info(`[AI ${context.requestId}] planner tools: ${tools.map((tool) => tool.function.name).join(", ")}`);
         // Use true word boundaries so natural-language chart requests are detected.
         const chartRequested = /\b(chart|graph|plot|visuali[sz]e|visualization)\b/i.test(parsed.data.message);
         const modelTier = selectLlmModelTier(parsed.data.message);

@@ -209,6 +209,9 @@ export function formatCopilotToolResult(toolName: string, result: unknown): stri
 
     if (toolName === "run_multi_step_analytics" && record.results && typeof record.results === "object") {
         const results = record.results as Record<string, unknown>;
+        const warnings = Array.isArray(record.warnings)
+            ? record.warnings.filter((item): item is string => typeof item === "string")
+            : [];
         return [
             "Completed multi-step analytics:",
             ...Object.entries(results).map(([stepId, value]) => {
@@ -218,6 +221,7 @@ export function formatCopilotToolResult(toolName: string, result: unknown): stri
                 const calculation = value as Record<string, unknown>;
                 return `- ${stepId}: ${calculation && typeof calculation.value === "number" ? calculation.value : "Unavailable"}`;
             }),
+            ...warnings.map((warning) => `Warning: ${warning}`),
         ].join("\n");
     }
 

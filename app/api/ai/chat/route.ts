@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { generateResponse, LlmConnectionError, LlmRateLimitError, type LlmMessage, type LlmTool } from "@/app/ai/llm/client";
 import { selectLlmModelTier } from "@/app/ai/llm/model-router";
+import { buildHrMetricGuidance } from "@/app/ai/analytics/hr-metric-registry";
 import { toolRegistry, executeTool } from "@/app/ai/tools";
 import { getToolContext } from "@/app/lib/ai/context";
 import { ApprovalRequiredError } from "@/app/lib/ai/approvals";
@@ -104,9 +105,11 @@ Rules:
 - Call list_data_sources only if the server-provided dataset context is empty and you need to discover available sources.
 - Call inspect_data_source only when the required information is genuinely missing from the context below.
 - For broad text lookup, use search.
-- HR analytical semantics: interpret hires/hiring as employee records counted by hire_date, and exits/leavers as employee records counted by exit_date. For a question comparing hires and exits, use run_multi_step_analytics with separate hire and exit query steps over the SAME date window, then calculate hires minus exits and (when exits are non-zero) hires divided by exits. Use the same anchorColumn on both relativeDateFilters so different event-date columns share one reference date. Do not call the ratio an attrition rate; attrition rate requires a defined average-headcount denominator. A single employee snapshot can support event-date counts when hire_date and exit_date are present, but department-at-exit analysis requires historical department-at-exit data; state that limitation if unavailable.
+- HR analytical semantics: use the canonical metric definitions below as the business contract. Resolve physical columns only from the selected dataset schema; never assume a semantic field exists just because it is common in HR systems. For hires and exits, use event dates and distinct employee counts where the dataset grain requires it. For hiring-to-exit ratio, use hires/exits and report it as unavailable when exits are zero. This ratio is NOT attrition rate. Attrition rate requires exits divided by average headcount for the same population and period. Average headcount requires reliable opening/closing headcount or snapshots; a current roster cannot establish historical average headcount. Net workforce change is hires minus exits, not closing headcount unless all workforce movements reconcile. For retention and early attrition, define a hire cohort and follow-up window; exclude cohorts without sufficient observation time. Salary comparisons must confirm currency and pay period. Department-at-exit requires historical department-at-exit data.
+- Analytical planning: classify each question as a metric lookup, grouped breakdown, comparison, time series, cohort/retention, workforce-flow reconciliation, or statistical association. Identify population, metric definition, date semantics, filters, grouping, numerator, denominator, and required columns before execution. If a required field or business definition is missing or ambiguous, ask one focused clarification or explain the data limitation instead of guessing.
+- Multi-step analysis: before executing, populate the tool's analysis object with intent, objective, population, timeWindow/comparisonBasis when relevant, evidenceNeeded and limitationChecks. Use run_multi_step_analytics for calculations across independent queries. Query steps must share the same reporting window and population when they are being compared. Use calculation operations to derive net change, ratios, percentages and period changes. For period-over-period percentage change, use left=current and right=baseline; a zero baseline makes the percentage undefined. Prefer query-level aggregation over retrieving employee rows. Never infer causation from observational comparisons. For a question comparing hires and exits, use run_multi_step_analytics with separate hire and exit query steps over the SAME date window, then calculate hires minus exits and (when exits are non-zero) hires divided by exits. Use the same anchorColumn on both relativeDateFilters so different event-date columns share one reference date. Do not call the ratio an attrition rate; attrition rate requires a defined average-headcount denominator. A single employee snapshot can support event-date counts when hire_date and exit_date are present, but department-at-exit analysis requires historical department-at-exit data; state that limitation if unavailable.
 - For a complex analytical question that requires multiple independent SQL queries and a combined calculation or comparison, use run_multi_step_analytics. Give every query a unique descriptive step ID, place all query steps before calculation steps, and make calculation steps reference the exact query step IDs and output aliases. The tool runs independent SQL steps concurrently and returns results keyed by step ID. Supply structured analytical plans, never raw SQL. For a single complex query, use run_dynamic_analytics. Prefer existing aggregate_company_data, group_company_data, and compare_company_data tools for straightforward questions.
-- For unsupported requests, explain what is currently supported.
+- Canonical HR metric registry (formula and caveats):\n${buildHrMetricGuidance()}\n- For unsupported requests, explain what is currently supported.
 - Keep responses concise and useful.
 `.trim();
 
@@ -188,19 +191,22 @@ function compactMultiStepResult(result: unknown): Record<string, unknown> | null
                 ...(typeof step.reportingPeriod === "string" ? { reportingPeriod: step.reportingPeriod } : {}),
                 ...(Array.isArray(step.resolvedDateFilters) ? { resolvedDateFilters: step.resolvedDateFilters } : {}),
             };
-        } else if (typeof step.value === "number") {
+        } else if ("value" in step && (typeof step.value === "number" || step.value === null)) {
             compactResults[stepId] = {
                 value: step.value,
                 operation: step.operation,
                 inputs: step.inputs,
+                ...(typeof step.warning === "string" ? { warning: step.warning } : {}),
             };
         }
     }
 
     return {
+        analysis: record.analysis,
         stepCount: record.stepCount,
         queryCount: record.queryCount,
         results: compactResults,
+        ...(Array.isArray(record.warnings) ? { warnings: record.warnings } : {}),
     };
 }
 

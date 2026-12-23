@@ -4,49 +4,106 @@ import { z } from "zod";
 import type { ToolDefinition, ToolContext } from "@/app/lib/ai/types";
 import { analyticalPlanSchema } from "@/app/ai/dynamic-sql/plan";
 import { executeDynamicAnalytics } from "@/app/services/data/dynamic-analytics.service";
+import { calculateAnalyticalValue } from "@/app/ai/analytics/calculations";
+
+const stepIdSchema = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
+const resultReferenceSchema = z.object({
+    stepId: stepIdSchema,
+    field: z.string().min(1).max(80),
+}).strict();
 
 const queryStepSchema = z.object({
-    id: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+    id: stepIdSchema,
     type: z.literal("query"),
     description: z.string().min(1).max(200),
     plan: analyticalPlanSchema,
 }).strict();
 
 const calculationStepSchema = z.object({
-    id: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+    id: stepIdSchema,
     type: z.literal("calculation"),
     description: z.string().min(1).max(200),
-    operation: z.enum(["add", "subtract", "multiply", "divide"]),
-    left: z.object({ stepId: z.string(), field: z.string() }).strict(),
-    right: z.object({ stepId: z.string(), field: z.string() }).strict(),
+    operation: z.enum([
+        "add",
+        "subtract",
+        "multiply",
+        "divide",
+        "ratio",
+        "percent_of",
+        "percentage_change",
+        "absolute_difference",
+    ]),
+    left: resultReferenceSchema,
+    right: resultReferenceSchema,
 }).strict();
 
+const analyticalIntentSchema = z.enum([
+    "metric_lookup",
+    "comparison",
+    "trend",
+    "cohort",
+    "workforce_flow",
+    "segmentation",
+    "relationship",
+    "reconciliation",
+    "other",
+]);
+
 export const multiStepAnalyticsSchema = z.object({
+    analysis: z.object({
+        intent: analyticalIntentSchema,
+        objective: z.string().trim().min(1).max(300),
+        population: z.string().trim().min(1).max(200),
+        timeWindow: z.string().trim().max(120).optional(),
+        comparisonBasis: z.string().trim().max(200).optional(),
+        evidenceNeeded: z.array(z.string().trim().min(1).max(160)).max(10).default([]),
+        limitationChecks: z.array(z.string().trim().min(1).max(160)).max(10).default([]),
+    }).strict(),
     steps: z.array(z.discriminatedUnion("type", [
         queryStepSchema,
         calculationStepSchema,
     ])).min(2).max(10),
-}).strict();
+}).strict().refine(
+    (input) => input.steps.filter((step) => step.type === "query").length <= 5,
+    { message: "An analytical plan can contain at most five SQL query steps.", path: ["steps"] },
+);
 
 type MultiStepInput = z.infer<typeof multiStepAnalyticsSchema>;
+type ResultReference = z.infer<typeof resultReferenceSchema>;
 
 function readNumericResult(
     results: Record<string, unknown>,
-    reference: { stepId: string; field: string },
+    reference: ResultReference,
 ): number {
     const result = results[reference.stepId];
-    if (!result || typeof result !== "object") {
+    if (!result || typeof result !== "object" || Array.isArray(result)) {
         throw new Error(`Step "${reference.stepId}" has no result.`);
     }
-    const rows = (result as { rows?: unknown }).rows;
-    if (!Array.isArray(rows) || !rows[0] || typeof rows[0] !== "object") {
-        throw new Error(`Step "${reference.stepId}" did not return a scalar result row.`);
+
+    const record = result as Record<string, unknown>;
+    let value: unknown;
+    if (Array.isArray(record.rows)) {
+        if (record.rows.length !== 1) {
+            throw new Error("Step \"" + reference.stepId + "\" must return exactly one row for a scalar calculation; it returned " + record.rows.length + ".");
+        }
+        const firstRow = record.rows[0];
+        if (!firstRow || typeof firstRow !== "object" || Array.isArray(firstRow)) {
+            throw new Error("Step \"" + reference.stepId + "\" did not return a scalar result row.");
+        }
+        const row = firstRow as Record<string, unknown>;
+        if (!(reference.field in row)) {
+            throw new Error("Step \"" + reference.stepId + "\" has no field \"" + reference.field + "\". Available fields: " + Object.keys(row).join(", ") + ".");
+        }
+        value = row[reference.field];
+    } else if (reference.field === "value" && "value" in record) {
+        // Calculation steps expose a single canonical numeric output.
+        value = record.value;
     }
-    const value = (rows[0] as Record<string, unknown>)[reference.field];
+
     const numeric = typeof value === "number" ? value
-        : typeof value === "string" ? Number(value) : Number.NaN;
+        : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
     if (!Number.isFinite(numeric)) {
-        throw new Error(`Step "${reference.stepId}" field "${reference.field}" is not numeric.`);
+        throw new Error(`Step "${reference.stepId}" field "${reference.field}" is missing or not numeric.`);
     }
     return numeric;
 }
@@ -60,28 +117,33 @@ export async function executeMultiStepAnalytics(
         throw new Error("Every execution step must have a unique ID.");
     }
 
+    const firstCalculationIndex = input.steps.findIndex((step) => step.type === "calculation");
     const querySteps = input.steps.filter((step) => step.type === "query");
     const calculationSteps = input.steps.filter((step) => step.type === "calculation");
+
     if (querySteps.length === 0 || querySteps.length > 5) {
         throw new Error("An execution plan must contain between one and five SQL query steps.");
     }
-    if (input.steps.findIndex((step) => step.type === "calculation")
-        < input.steps.findIndex((step) => step.type === "query" && querySteps.length > 0)
-        && querySteps.length > 0) {
-        throw new Error("SQL query steps must be declared before calculation steps.");
+    if (firstCalculationIndex !== -1 && input.steps.slice(firstCalculationIndex).some((step) => step.type === "query")) {
+        throw new Error("All SQL query steps must be declared before calculation steps.");
     }
 
     const queryIds = new Set(querySteps.map((step) => step.id));
+    const calculatedIds = new Set<string>();
     for (const step of calculationSteps) {
         for (const reference of [step.left, step.right]) {
-            if (!queryIds.has(reference.stepId)) {
-                throw new Error(`Calculation "${step.id}" references an unknown or non-query step "${reference.stepId}".`);
+            if (!queryIds.has(reference.stepId) && !calculatedIds.has(reference.stepId)) {
+                throw new Error(`Calculation "${step.id}" references unknown step "${reference.stepId}" or a calculation that has not been declared yet.`);
+            }
+            if (calculatedIds.has(reference.stepId) && reference.field !== "value") {
+                throw new Error(`Calculation "${step.id}" must reference field "value" when using calculation step "${reference.stepId}".`);
             }
         }
+        calculatedIds.add(step.id);
     }
 
-    // Query steps are independent by design in this first increment. Run them
-    // concurrently, but keep their results keyed by stable step IDs.
+    // Independent database reads execute concurrently; derived calculations
+    // execute in declaration order and may safely depend on earlier calculations.
     const queryResults = await Promise.all(querySteps.map(async (step) => ({
         id: step.id,
         result: await executeDynamicAnalytics(context, step.plan),
@@ -90,40 +152,44 @@ export async function executeMultiStepAnalytics(
     const results: Record<string, unknown> = {};
     for (const item of queryResults) results[item.id] = item.result;
 
+    const warnings: string[] = [];
     for (const step of calculationSteps) {
         const left = readNumericResult(results, step.left);
         const right = readNumericResult(results, step.right);
-        let value: number;
-        switch (step.operation) {
-            case "add": value = left + right; break;
-            case "subtract": value = left - right; break;
-            case "multiply": value = left * right; break;
-            case "divide":
-                if (right === 0) throw new Error(`Calculation "${step.id}" cannot divide by zero.`);
-                value = left / right;
-                break;
-            default:
-                throw new Error(`Calculation "${step.id}" uses an unsupported operation.`);
-        }
-        if (!Number.isFinite(value)) throw new Error(`Calculation "${step.id}" produced a non-finite result.`);
+        const calculated = calculateAnalyticalValue(step.operation, left, right);
+        if (calculated.warning) warnings.push(`${step.id}: ${calculated.warning}`);
         results[step.id] = {
             description: step.description,
             operation: step.operation,
-            value,
+            value: calculated.value,
             inputs: { left, right },
+            ...(calculated.warning ? { warning: calculated.warning } : {}),
         };
     }
 
     return {
+        analysis: input.analysis,
         stepCount: input.steps.length,
         queryCount: querySteps.length,
+        calculationCount: calculationSteps.length,
         results,
+        warnings,
     };
 }
 
 export const multiStepAnalyticsTool: ToolDefinition<typeof multiStepAnalyticsSchema> = {
     name: "run_multi_step_analytics",
-    description: "Answer complex business questions requiring multiple independent analytical queries and calculations. Return a named execution plan with unique step IDs. Put all query steps first; each query step contains a structured analytical plan. For relative date periods, use relativeDateFilters rather than calculating date boundaries in the model; choose dataset_max unless the user explicitly asks for the current date. For comparable metrics that use different date columns (such as hire_date and exit_date), set the same anchorColumn on each relativeDateFilter so all query steps use the same inclusive window. Query steps run concurrently. Then add calculation steps that reference numeric output aliases from query result rows by stepId and field. Supported calculations: add, subtract, multiply, divide. Do not provide SQL. Use the exact selected dataset ID, available columns, types, and reporting periods. Maximum five SQL queries and ten total steps. Use this for questions such as comparing hires and exits or combining several departmental metrics.",
+    description: [
+        "Start with a structured analysis object: classify intent, state the objective and population, define the time window and comparison basis when relevant, list evidence needed and limitations to check. Then build an evidence-backed execution plan from up to five independent database queries and up to five derived calculations.",
+        "Use this for comparisons, workforce flows, ratios, period-over-period change, cohort summaries, segmentation and other questions requiring multiple steps.",
+        "Declare all query steps first, then calculation steps. Query steps run concurrently. Calculation steps run in order and may reference earlier calculation outputs using field=value.",
+        "Available calculations: add, subtract, multiply, divide, ratio, percent_of, percentage_change, absolute_difference. Use ratio for a division that should become unavailable (not infinite) when its denominator is zero. Use percent_of for numerator/denominator*100. Use percentage_change with left=current and right=baseline.",
+        "A query step must use the exact selected dataset ID and schema columns, and contain a structured analytical plan, never SQL.",
+        "For relative periods, use relativeDateFilters and dataset_max unless the user explicitly anchors the question to today. Comparable event metrics on different date columns must share anchorColumn, amount, unit and anchor.",
+        "Use distinct employee counts when source rows may contain multiple records per employee. Do not call hiring-to-exit ratio attrition rate. Attrition requires exits divided by defensible average headcount.",
+        "Do not infer historical headcount, department-at-exit, causes, or cohort retention if the selected data does not support them. Return a clarification or limitation instead of inventing evidence.",
+        "Maximum ten total steps, five SQL query steps, and one selected dataset per request.",
+    ].join(" "),
     inputSchema: multiStepAnalyticsSchema,
     allowedRoles: ["HR"],
     execute: async (input, context) => executeMultiStepAnalytics(context, input),

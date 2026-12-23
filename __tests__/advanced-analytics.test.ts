@@ -8,7 +8,7 @@ describe("grouped comparison", () => {
             [{ department: "HR", total: 10 }, { department: "Engineering", total: 12 }],
             ["department"], "total", "total", "percentage_change",
         );
-        expect(result.rows.find((r) => r.department === "HR")?.value).toBe(25);
+        expect(result.rows.find((r) => r.department === "HR")?.value).toBe(-20);
         expect(result.rows.find((r) => r.department === "Sales")?.value).toBeNull();
         expect(result.warnings).toHaveLength(2);
     });

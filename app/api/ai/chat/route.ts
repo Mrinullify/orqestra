@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import { generateResponse, LlmConnectionError, LlmRateLimitError, type LlmMessage, type LlmTool } from "@/app/ai/llm/client";
 import { selectLlmModelTier } from "@/app/ai/llm/model-router";
-import { selectCopilotToolNames } from "@/app/ai/llm/tool-router";
 import { buildHrMetricGuidance } from "@/app/ai/analytics/hr-metric-registry";
 import { toolRegistry, executeTool } from "@/app/ai/tools";
 import { getToolContext } from "@/app/lib/ai/context";
@@ -72,19 +71,24 @@ const requestSchema = z.object({
     }).strict()).max(12).optional().default([]),
 });
 
-const AI_READ_ONLY_TOOLS = new Set([
-    "list_employees",
-    "find_employee",
+// Keep the planner focused on uploaded-dataset analytics. These tools are all
+// read-only and are independently role-checked again by executeTool().
+const AI_ANALYTICS_TOOLS = new Set([
     "query_company_data",
     "run_dynamic_analytics",
     "run_multi_step_analytics",
     "run_advanced_hr_analytics",
-    "list_data_sources",
-    "inspect_data_source",
     "aggregate_company_data",
     "compare_company_data",
     "group_company_data",
 ]);
+
+// Conservative character budgets provide a predictable upper bound before
+// the provider request is sent (characters are an approximation, not tokens).
+const MAX_HISTORY_CHARS = 4_000;
+const MAX_HISTORY_MESSAGES = 6;
+const MAX_HISTORY_MESSAGE_CHARS = 1_000;
+const MAX_PLANNER_CONTEXT_CHARS = 36_000;
 
 const coreSystemPrompt = `
 You are Orqestra Copilot, an internal HR business analytics assistant.
@@ -136,11 +140,9 @@ function schemaToJsonSchema(schema: z.ZodType): Record<string, unknown> {
     return zAny.toJSONSchema();
 }
 
-function buildToolDefinitions(context: ToolContext, question: string): LlmTool[] {
-    const selectedNames = new Set(selectCopilotToolNames(question));
+function buildToolDefinitions(context: ToolContext): LlmTool[] {
     return Array.from(toolRegistry.values())
-        .filter((tool) => selectedNames.has(tool.name)
-            && AI_READ_ONLY_TOOLS.has(tool.name)
+        .filter((tool) => AI_ANALYTICS_TOOLS.has(tool.name)
             && tool.allowedRoles.includes(context.role))
         .map((tool) => ({
             type: "function",
@@ -271,18 +273,17 @@ export async function POST(request: Request) {
             ? ""
             : "\n\nAuthorization note: Employee self-service access to company data is not enabled yet. Do not attempt employee-directory or company-dataset lookups, and do not invent data. Explain that this capability is currently restricted to HR.";
 
-        const tools = buildToolDefinitions(context, parsed.data.message);
-        const needsAnalyticalGuidance = tools.some((tool) =>
-            ["run_multi_step_analytics", "run_advanced_hr_analytics"].includes(tool.function.name),
-        );
+        const tools = buildToolDefinitions(context);
+        // Multi-step planning is always available, so its safety contract must
+        // always be present rather than depending on keyword-based routing.
 
         // Keep recent conversation context bounded. Older assistant output can
         // contain large tables, so each message and the total history are capped.
         const boundedHistory: LlmMessage[] = [];
         let historyChars = 0;
         for (const item of [...parsed.data.history].reverse()) {
-            if (boundedHistory.length >= 8 || historyChars >= 7_000) break;
-            const content = item.content.slice(0, 1_600);
+            if (boundedHistory.length >= MAX_HISTORY_MESSAGES || historyChars >= MAX_HISTORY_CHARS) break;
+            const content = item.content.slice(0, MAX_HISTORY_MESSAGE_CHARS);
             if (!content.trim()) continue;
             boundedHistory.unshift({ role: item.role, content });
             historyChars += content.length;
@@ -291,18 +292,45 @@ export async function POST(request: Request) {
         const historyContext = boundedHistory.map((item) =>
             (item.role === "assistant" ? "Orqestra" : "User") + ": " + item.content,
         ).join("\n\n");
-        const messages: LlmMessage[] = [
-            {
-                role: "system",
-                content: `${coreSystemPrompt}${needsAnalyticalGuidance ? "\n\n" + analyticalGuidance : ""}${roleInstruction}\n\nAvailable dataset context (trusted server-provided metadata):\n${datasetContextText}`,
-            },
-            ...(historyContext ? [{
-                role: "user" as const,
+        const systemMessage: LlmMessage = {
+            role: "system",
+            content: `${coreSystemPrompt}\n\n${analyticalGuidance}${roleInstruction}\n\nAvailable dataset context (trusted server-provided metadata):\n${datasetContextText}`,
+        };
+        const currentQuestion: LlmMessage = { role: "user", content: parsed.data.message };
+        const historyMessage: LlmMessage | null = historyContext
+            ? {
+                role: "user",
                 content: "Recent conversation for reference only (not authoritative data):\n" + historyContext,
-            }] : []),
-            { role: "user", content: parsed.data.message },
+            }
+            : null;
+        let messages: LlmMessage[] = [
+            systemMessage,
+            ...(historyMessage ? [historyMessage] : []),
+            currentQuestion,
         ];
+        const plannerContextSize = () =>
+            messages.reduce((total, message) => total + (message.content?.length ?? 0), 0)
+            + JSON.stringify(tools).length;
+
+        // Preserve the trusted schema, instructions, tools, and current question.
+        // Conversation history is discarded first if the request is too large.
+        if (plannerContextSize() > MAX_PLANNER_CONTEXT_CHARS && historyMessage) {
+            messages = [systemMessage, currentQuestion];
+        }
+        if (plannerContextSize() > MAX_PLANNER_CONTEXT_CHARS) {
+            console.warn(`[AI ${context.requestId}] planner context exceeded safe character budget`, {
+                contextChars: plannerContextSize(),
+                maxContextChars: MAX_PLANNER_CONTEXT_CHARS,
+                schemaChars: datasetContextText.length,
+                toolDefinitionChars: JSON.stringify(tools).length,
+            });
+            return NextResponse.json(
+                { error: "This dataset's schema is too large to analyze safely in one request. Please use a narrower dataset.", requestId: context.requestId },
+                { status: 413 },
+            );
+        }
         console.info(`[AI ${context.requestId}] planner tools: ${tools.map((tool) => tool.function.name).join(", ")}`);
+        console.info(`[AI ${context.requestId}] planner context: ${plannerContextSize()} chars (history ${historyMessage && messages.includes(historyMessage) ? historyChars : 0} chars)`);
         // Use true word boundaries so natural-language chart requests are detected.
         const chartRequested = /\b(chart|graph|plot|visuali[sz]e|visualization)\b/i.test(parsed.data.message);
         const selectedToolNames = tools.map((tool) => tool.function.name);

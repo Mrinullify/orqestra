@@ -4,11 +4,13 @@ on:
   pull_request:
     branches:
       - main
+      - feat/dataset-cleanup
   push:
     branches:
       - main
       - feat/mcp-server
       - feat/dataset-cleanup
+      - feat/analytical-copilot-foundation
 
 permissions:
   contents: read

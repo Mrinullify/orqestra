@@ -13,8 +13,8 @@ export function selectCopilotToolNames(question: string): string[] {
         || (/\b(hir(e|es|ing)|exit(s|ed)?)\b/.test(text) && /\b(and|versus|vs|compare|ratio|difference)\b/.test(text));
     const relativeDate = /\b(last|past|previous|prior|year to date|ytd|this quarter|previous quarter)\b/.test(text)
         && /\b(day|week|month|quarter|year|30|60|90|six|twelve|3|6|12)\b/.test(text);
-    const grouped = /\b(by|per|across each|for each)\s+(department|location|region|team|job title|job level|employment type)\b/.test(text)
-        || /\bdepartment(s)?|location(s)?|region(s)?\b/.test(text) && /\b(highest|lowest|breakdown|group|distribution)\b/.test(text);
+    const grouped = /\b(by|per|across each|for each|in each)\s+(department|location|region|team|job title|job level|employment type|employment_status|employment status|status)\b/.test(text)
+        || /\bdepartment(s)?|location(s)?|region(s)?|employment_status|employment status|status categories\b/.test(text) && /\b(highest|lowest|breakdown|group|distribution|category|categories)\b/.test(text);
     const threshold = /\b(more than|greater than|above|below|less than|at least|at most|exceed|under)\b/.test(text);
     const rowLookup = /\b(show|list|find|search|lookup|who is|details for|records for|all employees)\b/.test(text);
     const simpleAggregate = /\b(how many|count|total|sum|average|avg|minimum|maximum|min|max)\b/.test(text);

@@ -17,6 +17,14 @@ export const DataSourceType = {
 export type DataSourceType = (typeof DataSourceType)[keyof typeof DataSourceType]
 
 
+export const DatasetPeriodMode = {
+  ADDITIVE: 'ADDITIVE',
+  SNAPSHOT: 'SNAPSHOT'
+} as const
+
+export type DatasetPeriodMode = (typeof DatasetPeriodMode)[keyof typeof DatasetPeriodMode]
+
+
 export const ImportStatus = {
   PENDING: 'PENDING',
   PROCESSING: 'PROCESSING',

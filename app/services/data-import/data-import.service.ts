@@ -1,6 +1,7 @@
 import "server-only";
 
 import Papa from "papaparse";
+import { normalizeRows } from "@/app/services/data/normalize";
 import * as XLSX from "xlsx";
 
 import { prisma } from "@/app/lib/prisma";
@@ -118,6 +119,7 @@ async function parseRows(
         header: 1,
         defval: null,
         raw: false,
+        dateNF: "yyyy-mm-dd",
         blankrows: false,
     });
 
@@ -163,7 +165,9 @@ export async function processDataImport(
             throw new Error("The uploaded file is empty.");
         }
 
-        const parsed = await parseRows(bytes, fileType);
+        const raw = await parseRows(bytes, fileType);
+        // Clean once here so type checks, storage and SQL all see the same values.
+        const parsed = { headers: raw.headers, rows: normalizeRows(raw.rows, raw.headers).rows };
 
         if (parsed.rows.length > MAX_IMPORT_ROWS) {
             throw new Error(

@@ -37,6 +37,8 @@ export function calculateGroupedComparison(
     leftField: string,
     rightField: string,
     operation: Extract<AnalyticalCalculationOperation, "subtract" | "ratio" | "percentage_change" | "absolute_difference">,
+    // A group with no matching rows is a real 0 for counts, but unknown for averages.
+    zeroFill: { left?: boolean; right?: boolean } = {},
 ): GroupedCalculationResult {
     if (groupBy.length === 0) throw new Error("Grouped comparison requires at least one group-by column.");
     const left = new Map<string, GroupedNumericRow>();
@@ -54,9 +56,10 @@ export function calculateGroupedComparison(
     const keys = [...new Set([...left.keys(), ...right.keys()])];
     const warnings: string[] = [];
     const rows = keys.map((key) => {
-        const l = left.get(key);
-        const r = right.get(key);
-        const representative = l ?? r!;
+        const representative = left.get(key) ?? right.get(key)!;
+        const zeroRow = { ...representative, [leftField]: 0, [rightField]: 0 };
+        const l = left.get(key) ?? (zeroFill.left ? zeroRow : undefined);
+        const r = right.get(key) ?? (zeroFill.right ? zeroRow : undefined);
         const groupValues: Record<string, string | number | null> = {};
         for (const column of groupBy) {
             const value = representative[column];

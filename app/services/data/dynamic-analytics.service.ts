@@ -114,7 +114,7 @@ function buildFilter(filter: AnalyticalPlan["filters"][number], types: Map<strin
     if (typeof normalizedValue === "number" && !Number.isFinite(normalizedValue)) {
         throw new Error("Numeric filter values must be finite numbers.");
     }
-    if (columnType === "date" && normalizedValue.toLowerCase() === "null") {
+    if (columnType === "date" && String(normalizedValue).toLowerCase() === "null") {
         throw new Error('Date filter value "null" is invalid; use a null value with eq or neq.');
     }
     return Prisma.sql`${left} ${operator} ${normalizedValue}`;

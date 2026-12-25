@@ -75,7 +75,7 @@ export const multiStepAnalyticsSchema = z.object({
         queryStepSchema,
         calculationStepSchema,
         groupedCalculationStepSchema,
-    ])).min(2).max(10),
+    ])).min(1).max(10),
 }).strict().refine(
     (input) => input.steps.filter((step) => step.type === "query").length <= 5,
     { message: "An analytical plan can contain at most five SQL query steps.", path: ["steps"] },
@@ -181,6 +181,14 @@ export async function executeMultiStepAnalytics(
     const results: Record<string, unknown> = {};
     for (const item of queryResults) results[item.id] = item.result;
 
+    // A truncated result (100 rows) could hide a group, so never zero-fill then.
+    const isCount = (reference: ResultReference) => {
+        const plan = queryById.get(reference.stepId)?.plan;
+        const rows = (results[reference.stepId] as { rows?: unknown[] }).rows ?? [];
+        return Boolean(plan && rows.length < plan.limit
+            && plan.metrics.some((m) => m.alias === reference.field && m.operation === "count"));
+    };
+
     const warnings: string[] = [];
     for (const step of calculationSteps) {
         if (step.type === "grouped_calculation") {
@@ -193,6 +201,7 @@ export async function executeMultiStepAnalytics(
                 leftResult.rows as Array<Record<string, unknown>>,
                 rightResult.rows as Array<Record<string, unknown>>,
                 step.groupBy, step.left.field, step.right.field, step.operation,
+                { left: isCount(step.left), right: isCount(step.right) },
             );
             warnings.push(...grouped.warnings.map((warning) => step.id + ": " + warning));
             results[step.id] = { description: step.description, operation: step.operation,
@@ -220,17 +229,7 @@ export async function executeMultiStepAnalytics(
 
 export const multiStepAnalyticsTool: ToolDefinition<typeof multiStepAnalyticsSchema> = {
     name: "run_multi_step_analytics",
-    description: [
-        "Start with a structured analysis object: classify intent, state the objective and population, define the time window and comparison basis when relevant, list evidence needed and limitations to check. Then build an evidence-backed execution plan from up to five independent database queries and up to five scalar or grouped derived calculations.",
-        "Use this for comparisons, workforce flows, ratios, period-over-period change, cohort summaries, segmentation and other questions requiring multiple steps.",
-        "Declare all query steps first, then calculation steps. Query steps run concurrently. Calculation steps run in order and may reference earlier calculation outputs using field=value.",
-        "Available scalar calculations: add, subtract, multiply, divide, ratio, percent_of, percentage_change, absolute_difference. Grouped calculations: subtract, ratio, percentage_change, absolute_difference across one to three shared group-by columns. Use ratio for a division that should become unavailable (not infinite) when its denominator is zero. Use percent_of for numerator/denominator*100. Use percentage_change with left=current and right=baseline.",
-        "A query step must use the exact selected dataset ID and schema columns, and contain a structured analytical plan, never SQL.",
-        "For relative periods, use relativeDateFilters and dataset_max unless the user explicitly anchors the question to today. Comparable event metrics on different date columns must share anchorColumn, amount, unit and anchor.",
-        "Use distinct employee counts when source rows may contain multiple records per employee. Do not call hiring-to-exit ratio attrition rate. Attrition requires exits divided by defensible average headcount.",
-        "Do not infer historical headcount, department-at-exit, causes, or cohort retention if the selected data does not support them. Return a clarification or limitation instead of inventing evidence.",
-        "For department/location comparisons, create two grouped query steps using identical groupBy columns and then one grouped_calculation step. Rows are aligned by group values, not array order; groups missing from either side are reported unavailable. Maximum ten total steps, five SQL query steps, and one selected dataset per request.",
-    ].join(" "),
+    description: "Run a structured plan of 1-5 database queries, then optional calculations (queries first). Use for any count, average, grouping, comparison or ratio. Never write SQL. For last-N-months use relativeDateFilters with anchor dataset_max, sharing one anchorColumn across compared queries. To compare groups, give both queries the same groupBy and add a grouped_calculation.",
     inputSchema: multiStepAnalyticsSchema,
     allowedRoles: ["HR"],
     execute: async (input, context) => executeMultiStepAnalytics(context, input),

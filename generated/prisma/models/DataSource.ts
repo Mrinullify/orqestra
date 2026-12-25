@@ -39,6 +39,7 @@ export type DataSourceMinAggregateOutputType = {
   name: string | null
   originalName: string | null
   type: $Enums.DataSourceType | null
+  periodMode: $Enums.DatasetPeriodMode | null
   mimeType: string | null
   sizeBytes: bigint | null
   storageKey: string | null
@@ -52,6 +53,7 @@ export type DataSourceMaxAggregateOutputType = {
   name: string | null
   originalName: string | null
   type: $Enums.DataSourceType | null
+  periodMode: $Enums.DatasetPeriodMode | null
   mimeType: string | null
   sizeBytes: bigint | null
   storageKey: string | null
@@ -65,9 +67,11 @@ export type DataSourceCountAggregateOutputType = {
   name: number
   originalName: number
   type: number
+  periodMode: number
   mimeType: number
   sizeBytes: number
   storageKey: number
+  schema: number
   organizationId: number
   createdAt: number
   updatedAt: number
@@ -88,6 +92,7 @@ export type DataSourceMinAggregateInputType = {
   name?: true
   originalName?: true
   type?: true
+  periodMode?: true
   mimeType?: true
   sizeBytes?: true
   storageKey?: true
@@ -101,6 +106,7 @@ export type DataSourceMaxAggregateInputType = {
   name?: true
   originalName?: true
   type?: true
+  periodMode?: true
   mimeType?: true
   sizeBytes?: true
   storageKey?: true
@@ -114,9 +120,11 @@ export type DataSourceCountAggregateInputType = {
   name?: true
   originalName?: true
   type?: true
+  periodMode?: true
   mimeType?: true
   sizeBytes?: true
   storageKey?: true
+  schema?: true
   organizationId?: true
   createdAt?: true
   updatedAt?: true
@@ -214,9 +222,11 @@ export type DataSourceGroupByOutputType = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode: $Enums.DatasetPeriodMode
   mimeType: string | null
   sizeBytes: bigint | null
   storageKey: string
+  schema: runtime.JsonValue | null
   organizationId: string
   createdAt: Date
   updatedAt: Date
@@ -250,9 +260,11 @@ export type DataSourceWhereInput = {
   name?: Prisma.StringFilter<"DataSource"> | string
   originalName?: Prisma.StringFilter<"DataSource"> | string
   type?: Prisma.EnumDataSourceTypeFilter<"DataSource"> | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFilter<"DataSource"> | $Enums.DatasetPeriodMode
   mimeType?: Prisma.StringNullableFilter<"DataSource"> | string | null
   sizeBytes?: Prisma.BigIntNullableFilter<"DataSource"> | bigint | number | null
   storageKey?: Prisma.StringFilter<"DataSource"> | string
+  schema?: Prisma.JsonNullableFilter<"DataSource">
   organizationId?: Prisma.StringFilter<"DataSource"> | string
   createdAt?: Prisma.DateTimeFilter<"DataSource"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"DataSource"> | Date | string
@@ -266,9 +278,11 @@ export type DataSourceOrderByWithRelationInput = {
   name?: Prisma.SortOrder
   originalName?: Prisma.SortOrder
   type?: Prisma.SortOrder
+  periodMode?: Prisma.SortOrder
   mimeType?: Prisma.SortOrderInput | Prisma.SortOrder
   sizeBytes?: Prisma.SortOrderInput | Prisma.SortOrder
   storageKey?: Prisma.SortOrder
+  schema?: Prisma.SortOrderInput | Prisma.SortOrder
   organizationId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -285,9 +299,11 @@ export type DataSourceWhereUniqueInput = Prisma.AtLeast<{
   name?: Prisma.StringFilter<"DataSource"> | string
   originalName?: Prisma.StringFilter<"DataSource"> | string
   type?: Prisma.EnumDataSourceTypeFilter<"DataSource"> | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFilter<"DataSource"> | $Enums.DatasetPeriodMode
   mimeType?: Prisma.StringNullableFilter<"DataSource"> | string | null
   sizeBytes?: Prisma.BigIntNullableFilter<"DataSource"> | bigint | number | null
   storageKey?: Prisma.StringFilter<"DataSource"> | string
+  schema?: Prisma.JsonNullableFilter<"DataSource">
   organizationId?: Prisma.StringFilter<"DataSource"> | string
   createdAt?: Prisma.DateTimeFilter<"DataSource"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"DataSource"> | Date | string
@@ -301,9 +317,11 @@ export type DataSourceOrderByWithAggregationInput = {
   name?: Prisma.SortOrder
   originalName?: Prisma.SortOrder
   type?: Prisma.SortOrder
+  periodMode?: Prisma.SortOrder
   mimeType?: Prisma.SortOrderInput | Prisma.SortOrder
   sizeBytes?: Prisma.SortOrderInput | Prisma.SortOrder
   storageKey?: Prisma.SortOrder
+  schema?: Prisma.SortOrderInput | Prisma.SortOrder
   organizationId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -322,9 +340,11 @@ export type DataSourceScalarWhereWithAggregatesInput = {
   name?: Prisma.StringWithAggregatesFilter<"DataSource"> | string
   originalName?: Prisma.StringWithAggregatesFilter<"DataSource"> | string
   type?: Prisma.EnumDataSourceTypeWithAggregatesFilter<"DataSource"> | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeWithAggregatesFilter<"DataSource"> | $Enums.DatasetPeriodMode
   mimeType?: Prisma.StringNullableWithAggregatesFilter<"DataSource"> | string | null
   sizeBytes?: Prisma.BigIntNullableWithAggregatesFilter<"DataSource"> | bigint | number | null
   storageKey?: Prisma.StringWithAggregatesFilter<"DataSource"> | string
+  schema?: Prisma.JsonNullableWithAggregatesFilter<"DataSource">
   organizationId?: Prisma.StringWithAggregatesFilter<"DataSource"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"DataSource"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"DataSource"> | Date | string
@@ -335,9 +355,11 @@ export type DataSourceCreateInput = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode?: $Enums.DatasetPeriodMode
   mimeType?: string | null
   sizeBytes?: bigint | number | null
   storageKey: string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   organization: Prisma.OrganizationCreateNestedOneWithoutDataSourcesInput
@@ -350,9 +372,11 @@ export type DataSourceUncheckedCreateInput = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode?: $Enums.DatasetPeriodMode
   mimeType?: string | null
   sizeBytes?: bigint | number | null
   storageKey: string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   organizationId: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -365,9 +389,11 @@ export type DataSourceUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   organization?: Prisma.OrganizationUpdateOneRequiredWithoutDataSourcesNestedInput
@@ -380,9 +406,11 @@ export type DataSourceUncheckedUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   organizationId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -395,9 +423,11 @@ export type DataSourceCreateManyInput = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode?: $Enums.DatasetPeriodMode
   mimeType?: string | null
   sizeBytes?: bigint | number | null
   storageKey: string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   organizationId: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -408,9 +438,11 @@ export type DataSourceUpdateManyMutationInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -420,9 +452,11 @@ export type DataSourceUncheckedUpdateManyInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   organizationId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -443,9 +477,11 @@ export type DataSourceCountOrderByAggregateInput = {
   name?: Prisma.SortOrder
   originalName?: Prisma.SortOrder
   type?: Prisma.SortOrder
+  periodMode?: Prisma.SortOrder
   mimeType?: Prisma.SortOrder
   sizeBytes?: Prisma.SortOrder
   storageKey?: Prisma.SortOrder
+  schema?: Prisma.SortOrder
   organizationId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -460,6 +496,7 @@ export type DataSourceMaxOrderByAggregateInput = {
   name?: Prisma.SortOrder
   originalName?: Prisma.SortOrder
   type?: Prisma.SortOrder
+  periodMode?: Prisma.SortOrder
   mimeType?: Prisma.SortOrder
   sizeBytes?: Prisma.SortOrder
   storageKey?: Prisma.SortOrder
@@ -473,6 +510,7 @@ export type DataSourceMinOrderByAggregateInput = {
   name?: Prisma.SortOrder
   originalName?: Prisma.SortOrder
   type?: Prisma.SortOrder
+  periodMode?: Prisma.SortOrder
   mimeType?: Prisma.SortOrder
   sizeBytes?: Prisma.SortOrder
   storageKey?: Prisma.SortOrder
@@ -536,6 +574,10 @@ export type EnumDataSourceTypeFieldUpdateOperationsInput = {
   set?: $Enums.DataSourceType
 }
 
+export type EnumDatasetPeriodModeFieldUpdateOperationsInput = {
+  set?: $Enums.DatasetPeriodMode
+}
+
 export type NullableBigIntFieldUpdateOperationsInput = {
   set?: bigint | number | null
   increment?: bigint | number
@@ -577,9 +619,11 @@ export type DataSourceCreateWithoutOrganizationInput = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode?: $Enums.DatasetPeriodMode
   mimeType?: string | null
   sizeBytes?: bigint | number | null
   storageKey: string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   imports?: Prisma.DataImportCreateNestedManyWithoutDataSourceInput
@@ -591,9 +635,11 @@ export type DataSourceUncheckedCreateWithoutOrganizationInput = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode?: $Enums.DatasetPeriodMode
   mimeType?: string | null
   sizeBytes?: bigint | number | null
   storageKey: string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   imports?: Prisma.DataImportUncheckedCreateNestedManyWithoutDataSourceInput
@@ -634,9 +680,11 @@ export type DataSourceScalarWhereInput = {
   name?: Prisma.StringFilter<"DataSource"> | string
   originalName?: Prisma.StringFilter<"DataSource"> | string
   type?: Prisma.EnumDataSourceTypeFilter<"DataSource"> | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFilter<"DataSource"> | $Enums.DatasetPeriodMode
   mimeType?: Prisma.StringNullableFilter<"DataSource"> | string | null
   sizeBytes?: Prisma.BigIntNullableFilter<"DataSource"> | bigint | number | null
   storageKey?: Prisma.StringFilter<"DataSource"> | string
+  schema?: Prisma.JsonNullableFilter<"DataSource">
   organizationId?: Prisma.StringFilter<"DataSource"> | string
   createdAt?: Prisma.DateTimeFilter<"DataSource"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"DataSource"> | Date | string
@@ -647,9 +695,11 @@ export type DataSourceCreateWithoutImportsInput = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode?: $Enums.DatasetPeriodMode
   mimeType?: string | null
   sizeBytes?: bigint | number | null
   storageKey: string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   organization: Prisma.OrganizationCreateNestedOneWithoutDataSourcesInput
@@ -661,9 +711,11 @@ export type DataSourceUncheckedCreateWithoutImportsInput = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode?: $Enums.DatasetPeriodMode
   mimeType?: string | null
   sizeBytes?: bigint | number | null
   storageKey: string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   organizationId: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -691,9 +743,11 @@ export type DataSourceUpdateWithoutImportsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   organization?: Prisma.OrganizationUpdateOneRequiredWithoutDataSourcesNestedInput
@@ -705,9 +759,11 @@ export type DataSourceUncheckedUpdateWithoutImportsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   organizationId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -719,9 +775,11 @@ export type DataSourceCreateWithoutRecordsInput = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode?: $Enums.DatasetPeriodMode
   mimeType?: string | null
   sizeBytes?: bigint | number | null
   storageKey: string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
   organization: Prisma.OrganizationCreateNestedOneWithoutDataSourcesInput
@@ -733,9 +791,11 @@ export type DataSourceUncheckedCreateWithoutRecordsInput = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode?: $Enums.DatasetPeriodMode
   mimeType?: string | null
   sizeBytes?: bigint | number | null
   storageKey: string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   organizationId: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -763,9 +823,11 @@ export type DataSourceUpdateWithoutRecordsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   organization?: Prisma.OrganizationUpdateOneRequiredWithoutDataSourcesNestedInput
@@ -777,9 +839,11 @@ export type DataSourceUncheckedUpdateWithoutRecordsInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   organizationId?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -791,9 +855,11 @@ export type DataSourceCreateManyOrganizationInput = {
   name: string
   originalName: string
   type: $Enums.DataSourceType
+  periodMode?: $Enums.DatasetPeriodMode
   mimeType?: string | null
   sizeBytes?: bigint | number | null
   storageKey: string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -803,9 +869,11 @@ export type DataSourceUpdateWithoutOrganizationInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   imports?: Prisma.DataImportUpdateManyWithoutDataSourceNestedInput
@@ -817,9 +885,11 @@ export type DataSourceUncheckedUpdateWithoutOrganizationInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   imports?: Prisma.DataImportUncheckedUpdateManyWithoutDataSourceNestedInput
@@ -831,9 +901,11 @@ export type DataSourceUncheckedUpdateManyWithoutOrganizationInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   originalName?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.EnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType
+  periodMode?: Prisma.EnumDatasetPeriodModeFieldUpdateOperationsInput | $Enums.DatasetPeriodMode
   mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   storageKey?: Prisma.StringFieldUpdateOperationsInput | string
+  schema?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -883,9 +955,11 @@ export type DataSourceSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   name?: boolean
   originalName?: boolean
   type?: boolean
+  periodMode?: boolean
   mimeType?: boolean
   sizeBytes?: boolean
   storageKey?: boolean
+  schema?: boolean
   organizationId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -900,9 +974,11 @@ export type DataSourceSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   name?: boolean
   originalName?: boolean
   type?: boolean
+  periodMode?: boolean
   mimeType?: boolean
   sizeBytes?: boolean
   storageKey?: boolean
+  schema?: boolean
   organizationId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -914,9 +990,11 @@ export type DataSourceSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   name?: boolean
   originalName?: boolean
   type?: boolean
+  periodMode?: boolean
   mimeType?: boolean
   sizeBytes?: boolean
   storageKey?: boolean
+  schema?: boolean
   organizationId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -928,15 +1006,17 @@ export type DataSourceSelectScalar = {
   name?: boolean
   originalName?: boolean
   type?: boolean
+  periodMode?: boolean
   mimeType?: boolean
   sizeBytes?: boolean
   storageKey?: boolean
+  schema?: boolean
   organizationId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type DataSourceOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "originalName" | "type" | "mimeType" | "sizeBytes" | "storageKey" | "organizationId" | "createdAt" | "updatedAt", ExtArgs["result"]["dataSource"]>
+export type DataSourceOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "originalName" | "type" | "periodMode" | "mimeType" | "sizeBytes" | "storageKey" | "schema" | "organizationId" | "createdAt" | "updatedAt", ExtArgs["result"]["dataSource"]>
 export type DataSourceInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   organization?: boolean | Prisma.OrganizationDefaultArgs<ExtArgs>
   imports?: boolean | Prisma.DataSource$importsArgs<ExtArgs>
@@ -962,9 +1042,11 @@ export type $DataSourcePayload<ExtArgs extends runtime.Types.Extensions.Internal
     name: string
     originalName: string
     type: $Enums.DataSourceType
+    periodMode: $Enums.DatasetPeriodMode
     mimeType: string | null
     sizeBytes: bigint | null
     storageKey: string
+    schema: runtime.JsonValue | null
     organizationId: string
     createdAt: Date
     updatedAt: Date
@@ -1398,9 +1480,11 @@ export interface DataSourceFieldRefs {
   readonly name: Prisma.FieldRef<"DataSource", 'String'>
   readonly originalName: Prisma.FieldRef<"DataSource", 'String'>
   readonly type: Prisma.FieldRef<"DataSource", 'DataSourceType'>
+  readonly periodMode: Prisma.FieldRef<"DataSource", 'DatasetPeriodMode'>
   readonly mimeType: Prisma.FieldRef<"DataSource", 'String'>
   readonly sizeBytes: Prisma.FieldRef<"DataSource", 'BigInt'>
   readonly storageKey: Prisma.FieldRef<"DataSource", 'String'>
+  readonly schema: Prisma.FieldRef<"DataSource", 'Json'>
   readonly organizationId: Prisma.FieldRef<"DataSource", 'String'>
   readonly createdAt: Prisma.FieldRef<"DataSource", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"DataSource", 'DateTime'>

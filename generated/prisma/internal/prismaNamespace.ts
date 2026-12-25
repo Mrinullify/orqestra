@@ -1216,9 +1216,11 @@ export const DataSourceScalarFieldEnum = {
   name: 'name',
   originalName: 'originalName',
   type: 'type',
+  periodMode: 'periodMode',
   mimeType: 'mimeType',
   sizeBytes: 'sizeBytes',
   storageKey: 'storageKey',
+  schema: 'schema',
   organizationId: 'organizationId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
@@ -1231,6 +1233,14 @@ export const DataImportScalarFieldEnum = {
   id: 'id',
   dataSourceId: 'dataSourceId',
   status: 'status',
+  originalName: 'originalName',
+  storageKey: 'storageKey',
+  fileType: 'fileType',
+  mimeType: 'mimeType',
+  sizeBytes: 'sizeBytes',
+  reportingPeriod: 'reportingPeriod',
+  replaceExistingPeriod: 'replaceExistingPeriod',
+  isActive: 'isActive',
   totalRows: 'totalRows',
   acceptedRows: 'acceptedRows',
   rejectedRows: 'rejectedRows',
@@ -1427,6 +1437,20 @@ export type EnumDataSourceTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$P
  * Reference to a field of type 'DataSourceType[]'
  */
 export type ListEnumDataSourceTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DataSourceType[]'>
+    
+
+
+/**
+ * Reference to a field of type 'DatasetPeriodMode'
+ */
+export type EnumDatasetPeriodModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DatasetPeriodMode'>
+    
+
+
+/**
+ * Reference to a field of type 'DatasetPeriodMode[]'
+ */
+export type ListEnumDatasetPeriodModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DatasetPeriodMode[]'>
     
 
 

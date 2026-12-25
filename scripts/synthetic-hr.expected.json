@@ -1,0 +1,13 @@
+{
+  "headcount": 200,
+  "exits": 46,
+  "missingSalary": 10,
+  "salaryTotal": 243680000,
+  "byDepartment": {
+    "HR": 51,
+    "Engineering": 49,
+    "Sales": 53,
+    "Finance": 47
+  },
+  "averageSalary": 1282526.3157894737
+}

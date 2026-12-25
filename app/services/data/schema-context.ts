@@ -1,6 +1,7 @@
 export type DatasetColumnContext = {
     name: string;
     type: "number" | "date" | "boolean" | "string" | "mixed" | "unknown";
+    missing?: number;
 };
 
 export type DatasetSchemaContext = {

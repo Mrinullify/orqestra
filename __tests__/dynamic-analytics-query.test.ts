@@ -1,4 +1,10 @@
 jest.mock("server-only", () => ({}));
+// The generated client is ESM, which Jest cannot load. Only the SQL helpers are needed.
+jest.mock("../generated/prisma/client", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const runtime = require("@prisma/client/runtime/client");
+    return { Prisma: { sql: runtime.sqltag, join: runtime.join, raw: runtime.raw, empty: runtime.empty } };
+});
 jest.mock("@/app/lib/prisma", () => ({ prisma: {} }));
 jest.mock("@/app/services/data/dataset-schema.service", () => ({
     assertDatasetColumns: jest.fn(),

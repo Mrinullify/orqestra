@@ -257,6 +257,13 @@ export type EnumDataSourceTypeFilter<$PrismaModel = never> = {
   not?: Prisma.NestedEnumDataSourceTypeFilter<$PrismaModel> | $Enums.DataSourceType
 }
 
+export type EnumDatasetPeriodModeFilter<$PrismaModel = never> = {
+  equals?: $Enums.DatasetPeriodMode | Prisma.EnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  in?: $Enums.DatasetPeriodMode[] | Prisma.ListEnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.DatasetPeriodMode[] | Prisma.ListEnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumDatasetPeriodModeFilter<$PrismaModel> | $Enums.DatasetPeriodMode
+}
+
 export type BigIntNullableFilter<$PrismaModel = never> = {
   equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel> | null
   in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel> | null
@@ -276,6 +283,16 @@ export type EnumDataSourceTypeWithAggregatesFilter<$PrismaModel = never> = {
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumDataSourceTypeFilter<$PrismaModel>
   _max?: Prisma.NestedEnumDataSourceTypeFilter<$PrismaModel>
+}
+
+export type EnumDatasetPeriodModeWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.DatasetPeriodMode | Prisma.EnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  in?: $Enums.DatasetPeriodMode[] | Prisma.ListEnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.DatasetPeriodMode[] | Prisma.ListEnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumDatasetPeriodModeWithAggregatesFilter<$PrismaModel> | $Enums.DatasetPeriodMode
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumDatasetPeriodModeFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumDatasetPeriodModeFilter<$PrismaModel>
 }
 
 export type BigIntNullableWithAggregatesFilter<$PrismaModel = never> = {
@@ -299,6 +316,13 @@ export type EnumImportStatusFilter<$PrismaModel = never> = {
   in?: $Enums.ImportStatus[] | Prisma.ListEnumImportStatusFieldRefInput<$PrismaModel>
   notIn?: $Enums.ImportStatus[] | Prisma.ListEnumImportStatusFieldRefInput<$PrismaModel>
   not?: Prisma.NestedEnumImportStatusFilter<$PrismaModel> | $Enums.ImportStatus
+}
+
+export type EnumDataSourceTypeNullableFilter<$PrismaModel = never> = {
+  equals?: $Enums.DataSourceType | Prisma.EnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  in?: $Enums.DataSourceType[] | Prisma.ListEnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.DataSourceType[] | Prisma.ListEnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumDataSourceTypeNullableFilter<$PrismaModel> | $Enums.DataSourceType | null
 }
 
 export type IntNullableFilter<$PrismaModel = never> = {
@@ -331,6 +355,16 @@ export type EnumImportStatusWithAggregatesFilter<$PrismaModel = never> = {
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumImportStatusFilter<$PrismaModel>
   _max?: Prisma.NestedEnumImportStatusFilter<$PrismaModel>
+}
+
+export type EnumDataSourceTypeNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.DataSourceType | Prisma.EnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  in?: $Enums.DataSourceType[] | Prisma.ListEnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.DataSourceType[] | Prisma.ListEnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumDataSourceTypeNullableWithAggregatesFilter<$PrismaModel> | $Enums.DataSourceType | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumDataSourceTypeNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumDataSourceTypeNullableFilter<$PrismaModel>
 }
 
 export type IntNullableWithAggregatesFilter<$PrismaModel = never> = {
@@ -672,6 +706,13 @@ export type NestedEnumDataSourceTypeFilter<$PrismaModel = never> = {
   not?: Prisma.NestedEnumDataSourceTypeFilter<$PrismaModel> | $Enums.DataSourceType
 }
 
+export type NestedEnumDatasetPeriodModeFilter<$PrismaModel = never> = {
+  equals?: $Enums.DatasetPeriodMode | Prisma.EnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  in?: $Enums.DatasetPeriodMode[] | Prisma.ListEnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.DatasetPeriodMode[] | Prisma.ListEnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumDatasetPeriodModeFilter<$PrismaModel> | $Enums.DatasetPeriodMode
+}
+
 export type NestedBigIntNullableFilter<$PrismaModel = never> = {
   equals?: bigint | number | Prisma.BigIntFieldRefInput<$PrismaModel> | null
   in?: bigint[] | number[] | Prisma.ListBigIntFieldRefInput<$PrismaModel> | null
@@ -691,6 +732,16 @@ export type NestedEnumDataSourceTypeWithAggregatesFilter<$PrismaModel = never> =
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumDataSourceTypeFilter<$PrismaModel>
   _max?: Prisma.NestedEnumDataSourceTypeFilter<$PrismaModel>
+}
+
+export type NestedEnumDatasetPeriodModeWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.DatasetPeriodMode | Prisma.EnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  in?: $Enums.DatasetPeriodMode[] | Prisma.ListEnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  notIn?: $Enums.DatasetPeriodMode[] | Prisma.ListEnumDatasetPeriodModeFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumDatasetPeriodModeWithAggregatesFilter<$PrismaModel> | $Enums.DatasetPeriodMode
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumDatasetPeriodModeFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumDatasetPeriodModeFilter<$PrismaModel>
 }
 
 export type NestedBigIntNullableWithAggregatesFilter<$PrismaModel = never> = {
@@ -727,6 +778,13 @@ export type NestedEnumImportStatusFilter<$PrismaModel = never> = {
   not?: Prisma.NestedEnumImportStatusFilter<$PrismaModel> | $Enums.ImportStatus
 }
 
+export type NestedEnumDataSourceTypeNullableFilter<$PrismaModel = never> = {
+  equals?: $Enums.DataSourceType | Prisma.EnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  in?: $Enums.DataSourceType[] | Prisma.ListEnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.DataSourceType[] | Prisma.ListEnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumDataSourceTypeNullableFilter<$PrismaModel> | $Enums.DataSourceType | null
+}
+
 export type NestedEnumImportStatusWithAggregatesFilter<$PrismaModel = never> = {
   equals?: $Enums.ImportStatus | Prisma.EnumImportStatusFieldRefInput<$PrismaModel>
   in?: $Enums.ImportStatus[] | Prisma.ListEnumImportStatusFieldRefInput<$PrismaModel>
@@ -735,6 +793,16 @@ export type NestedEnumImportStatusWithAggregatesFilter<$PrismaModel = never> = {
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumImportStatusFilter<$PrismaModel>
   _max?: Prisma.NestedEnumImportStatusFilter<$PrismaModel>
+}
+
+export type NestedEnumDataSourceTypeNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.DataSourceType | Prisma.EnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  in?: $Enums.DataSourceType[] | Prisma.ListEnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.DataSourceType[] | Prisma.ListEnumDataSourceTypeFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumDataSourceTypeNullableWithAggregatesFilter<$PrismaModel> | $Enums.DataSourceType | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumDataSourceTypeNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumDataSourceTypeNullableFilter<$PrismaModel>
 }
 
 export type NestedIntNullableWithAggregatesFilter<$PrismaModel = never> = {

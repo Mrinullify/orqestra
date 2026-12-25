@@ -27,12 +27,14 @@ export type AggregateDataImport = {
 }
 
 export type DataImportAvgAggregateOutputType = {
+  sizeBytes: number | null
   totalRows: number | null
   acceptedRows: number | null
   rejectedRows: number | null
 }
 
 export type DataImportSumAggregateOutputType = {
+  sizeBytes: bigint | null
   totalRows: number | null
   acceptedRows: number | null
   rejectedRows: number | null
@@ -42,6 +44,14 @@ export type DataImportMinAggregateOutputType = {
   id: string | null
   dataSourceId: string | null
   status: $Enums.ImportStatus | null
+  originalName: string | null
+  storageKey: string | null
+  fileType: $Enums.DataSourceType | null
+  mimeType: string | null
+  sizeBytes: bigint | null
+  reportingPeriod: string | null
+  replaceExistingPeriod: boolean | null
+  isActive: boolean | null
   totalRows: number | null
   acceptedRows: number | null
   rejectedRows: number | null
@@ -54,6 +64,14 @@ export type DataImportMaxAggregateOutputType = {
   id: string | null
   dataSourceId: string | null
   status: $Enums.ImportStatus | null
+  originalName: string | null
+  storageKey: string | null
+  fileType: $Enums.DataSourceType | null
+  mimeType: string | null
+  sizeBytes: bigint | null
+  reportingPeriod: string | null
+  replaceExistingPeriod: boolean | null
+  isActive: boolean | null
   totalRows: number | null
   acceptedRows: number | null
   rejectedRows: number | null
@@ -66,6 +84,14 @@ export type DataImportCountAggregateOutputType = {
   id: number
   dataSourceId: number
   status: number
+  originalName: number
+  storageKey: number
+  fileType: number
+  mimeType: number
+  sizeBytes: number
+  reportingPeriod: number
+  replaceExistingPeriod: number
+  isActive: number
   totalRows: number
   acceptedRows: number
   rejectedRows: number
@@ -78,12 +104,14 @@ export type DataImportCountAggregateOutputType = {
 
 
 export type DataImportAvgAggregateInputType = {
+  sizeBytes?: true
   totalRows?: true
   acceptedRows?: true
   rejectedRows?: true
 }
 
 export type DataImportSumAggregateInputType = {
+  sizeBytes?: true
   totalRows?: true
   acceptedRows?: true
   rejectedRows?: true
@@ -93,6 +121,14 @@ export type DataImportMinAggregateInputType = {
   id?: true
   dataSourceId?: true
   status?: true
+  originalName?: true
+  storageKey?: true
+  fileType?: true
+  mimeType?: true
+  sizeBytes?: true
+  reportingPeriod?: true
+  replaceExistingPeriod?: true
+  isActive?: true
   totalRows?: true
   acceptedRows?: true
   rejectedRows?: true
@@ -105,6 +141,14 @@ export type DataImportMaxAggregateInputType = {
   id?: true
   dataSourceId?: true
   status?: true
+  originalName?: true
+  storageKey?: true
+  fileType?: true
+  mimeType?: true
+  sizeBytes?: true
+  reportingPeriod?: true
+  replaceExistingPeriod?: true
+  isActive?: true
   totalRows?: true
   acceptedRows?: true
   rejectedRows?: true
@@ -117,6 +161,14 @@ export type DataImportCountAggregateInputType = {
   id?: true
   dataSourceId?: true
   status?: true
+  originalName?: true
+  storageKey?: true
+  fileType?: true
+  mimeType?: true
+  sizeBytes?: true
+  reportingPeriod?: true
+  replaceExistingPeriod?: true
+  isActive?: true
   totalRows?: true
   acceptedRows?: true
   rejectedRows?: true
@@ -217,6 +269,14 @@ export type DataImportGroupByOutputType = {
   id: string
   dataSourceId: string
   status: $Enums.ImportStatus
+  originalName: string | null
+  storageKey: string | null
+  fileType: $Enums.DataSourceType | null
+  mimeType: string | null
+  sizeBytes: bigint | null
+  reportingPeriod: string | null
+  replaceExistingPeriod: boolean
+  isActive: boolean
   totalRows: number | null
   acceptedRows: number
   rejectedRows: number
@@ -253,6 +313,14 @@ export type DataImportWhereInput = {
   id?: Prisma.StringFilter<"DataImport"> | string
   dataSourceId?: Prisma.StringFilter<"DataImport"> | string
   status?: Prisma.EnumImportStatusFilter<"DataImport"> | $Enums.ImportStatus
+  originalName?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  storageKey?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  fileType?: Prisma.EnumDataSourceTypeNullableFilter<"DataImport"> | $Enums.DataSourceType | null
+  mimeType?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  sizeBytes?: Prisma.BigIntNullableFilter<"DataImport"> | bigint | number | null
+  reportingPeriod?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  replaceExistingPeriod?: Prisma.BoolFilter<"DataImport"> | boolean
+  isActive?: Prisma.BoolFilter<"DataImport"> | boolean
   totalRows?: Prisma.IntNullableFilter<"DataImport"> | number | null
   acceptedRows?: Prisma.IntFilter<"DataImport"> | number
   rejectedRows?: Prisma.IntFilter<"DataImport"> | number
@@ -269,6 +337,14 @@ export type DataImportOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   dataSourceId?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  originalName?: Prisma.SortOrderInput | Prisma.SortOrder
+  storageKey?: Prisma.SortOrderInput | Prisma.SortOrder
+  fileType?: Prisma.SortOrderInput | Prisma.SortOrder
+  mimeType?: Prisma.SortOrderInput | Prisma.SortOrder
+  sizeBytes?: Prisma.SortOrderInput | Prisma.SortOrder
+  reportingPeriod?: Prisma.SortOrderInput | Prisma.SortOrder
+  replaceExistingPeriod?: Prisma.SortOrder
+  isActive?: Prisma.SortOrder
   totalRows?: Prisma.SortOrderInput | Prisma.SortOrder
   acceptedRows?: Prisma.SortOrder
   rejectedRows?: Prisma.SortOrder
@@ -288,6 +364,14 @@ export type DataImportWhereUniqueInput = Prisma.AtLeast<{
   NOT?: Prisma.DataImportWhereInput | Prisma.DataImportWhereInput[]
   dataSourceId?: Prisma.StringFilter<"DataImport"> | string
   status?: Prisma.EnumImportStatusFilter<"DataImport"> | $Enums.ImportStatus
+  originalName?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  storageKey?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  fileType?: Prisma.EnumDataSourceTypeNullableFilter<"DataImport"> | $Enums.DataSourceType | null
+  mimeType?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  sizeBytes?: Prisma.BigIntNullableFilter<"DataImport"> | bigint | number | null
+  reportingPeriod?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  replaceExistingPeriod?: Prisma.BoolFilter<"DataImport"> | boolean
+  isActive?: Prisma.BoolFilter<"DataImport"> | boolean
   totalRows?: Prisma.IntNullableFilter<"DataImport"> | number | null
   acceptedRows?: Prisma.IntFilter<"DataImport"> | number
   rejectedRows?: Prisma.IntFilter<"DataImport"> | number
@@ -304,6 +388,14 @@ export type DataImportOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   dataSourceId?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  originalName?: Prisma.SortOrderInput | Prisma.SortOrder
+  storageKey?: Prisma.SortOrderInput | Prisma.SortOrder
+  fileType?: Prisma.SortOrderInput | Prisma.SortOrder
+  mimeType?: Prisma.SortOrderInput | Prisma.SortOrder
+  sizeBytes?: Prisma.SortOrderInput | Prisma.SortOrder
+  reportingPeriod?: Prisma.SortOrderInput | Prisma.SortOrder
+  replaceExistingPeriod?: Prisma.SortOrder
+  isActive?: Prisma.SortOrder
   totalRows?: Prisma.SortOrderInput | Prisma.SortOrder
   acceptedRows?: Prisma.SortOrder
   rejectedRows?: Prisma.SortOrder
@@ -325,6 +417,14 @@ export type DataImportScalarWhereWithAggregatesInput = {
   id?: Prisma.StringWithAggregatesFilter<"DataImport"> | string
   dataSourceId?: Prisma.StringWithAggregatesFilter<"DataImport"> | string
   status?: Prisma.EnumImportStatusWithAggregatesFilter<"DataImport"> | $Enums.ImportStatus
+  originalName?: Prisma.StringNullableWithAggregatesFilter<"DataImport"> | string | null
+  storageKey?: Prisma.StringNullableWithAggregatesFilter<"DataImport"> | string | null
+  fileType?: Prisma.EnumDataSourceTypeNullableWithAggregatesFilter<"DataImport"> | $Enums.DataSourceType | null
+  mimeType?: Prisma.StringNullableWithAggregatesFilter<"DataImport"> | string | null
+  sizeBytes?: Prisma.BigIntNullableWithAggregatesFilter<"DataImport"> | bigint | number | null
+  reportingPeriod?: Prisma.StringNullableWithAggregatesFilter<"DataImport"> | string | null
+  replaceExistingPeriod?: Prisma.BoolWithAggregatesFilter<"DataImport"> | boolean
+  isActive?: Prisma.BoolWithAggregatesFilter<"DataImport"> | boolean
   totalRows?: Prisma.IntNullableWithAggregatesFilter<"DataImport"> | number | null
   acceptedRows?: Prisma.IntWithAggregatesFilter<"DataImport"> | number
   rejectedRows?: Prisma.IntWithAggregatesFilter<"DataImport"> | number
@@ -337,6 +437,14 @@ export type DataImportScalarWhereWithAggregatesInput = {
 export type DataImportCreateInput = {
   id?: string
   status?: $Enums.ImportStatus
+  originalName?: string | null
+  storageKey?: string | null
+  fileType?: $Enums.DataSourceType | null
+  mimeType?: string | null
+  sizeBytes?: bigint | number | null
+  reportingPeriod?: string | null
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: number | null
   acceptedRows?: number
   rejectedRows?: number
@@ -353,6 +461,14 @@ export type DataImportUncheckedCreateInput = {
   id?: string
   dataSourceId: string
   status?: $Enums.ImportStatus
+  originalName?: string | null
+  storageKey?: string | null
+  fileType?: $Enums.DataSourceType | null
+  mimeType?: string | null
+  sizeBytes?: bigint | number | null
+  reportingPeriod?: string | null
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: number | null
   acceptedRows?: number
   rejectedRows?: number
@@ -367,6 +483,14 @@ export type DataImportUncheckedCreateInput = {
 export type DataImportUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -383,6 +507,14 @@ export type DataImportUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   dataSourceId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -398,6 +530,14 @@ export type DataImportCreateManyInput = {
   id?: string
   dataSourceId: string
   status?: $Enums.ImportStatus
+  originalName?: string | null
+  storageKey?: string | null
+  fileType?: $Enums.DataSourceType | null
+  mimeType?: string | null
+  sizeBytes?: bigint | number | null
+  reportingPeriod?: string | null
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: number | null
   acceptedRows?: number
   rejectedRows?: number
@@ -410,6 +550,14 @@ export type DataImportCreateManyInput = {
 export type DataImportUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -423,6 +571,14 @@ export type DataImportUncheckedUpdateManyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   dataSourceId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -446,6 +602,14 @@ export type DataImportCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   dataSourceId?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  originalName?: Prisma.SortOrder
+  storageKey?: Prisma.SortOrder
+  fileType?: Prisma.SortOrder
+  mimeType?: Prisma.SortOrder
+  sizeBytes?: Prisma.SortOrder
+  reportingPeriod?: Prisma.SortOrder
+  replaceExistingPeriod?: Prisma.SortOrder
+  isActive?: Prisma.SortOrder
   totalRows?: Prisma.SortOrder
   acceptedRows?: Prisma.SortOrder
   rejectedRows?: Prisma.SortOrder
@@ -456,6 +620,7 @@ export type DataImportCountOrderByAggregateInput = {
 }
 
 export type DataImportAvgOrderByAggregateInput = {
+  sizeBytes?: Prisma.SortOrder
   totalRows?: Prisma.SortOrder
   acceptedRows?: Prisma.SortOrder
   rejectedRows?: Prisma.SortOrder
@@ -465,6 +630,14 @@ export type DataImportMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   dataSourceId?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  originalName?: Prisma.SortOrder
+  storageKey?: Prisma.SortOrder
+  fileType?: Prisma.SortOrder
+  mimeType?: Prisma.SortOrder
+  sizeBytes?: Prisma.SortOrder
+  reportingPeriod?: Prisma.SortOrder
+  replaceExistingPeriod?: Prisma.SortOrder
+  isActive?: Prisma.SortOrder
   totalRows?: Prisma.SortOrder
   acceptedRows?: Prisma.SortOrder
   rejectedRows?: Prisma.SortOrder
@@ -477,6 +650,14 @@ export type DataImportMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   dataSourceId?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  originalName?: Prisma.SortOrder
+  storageKey?: Prisma.SortOrder
+  fileType?: Prisma.SortOrder
+  mimeType?: Prisma.SortOrder
+  sizeBytes?: Prisma.SortOrder
+  reportingPeriod?: Prisma.SortOrder
+  replaceExistingPeriod?: Prisma.SortOrder
+  isActive?: Prisma.SortOrder
   totalRows?: Prisma.SortOrder
   acceptedRows?: Prisma.SortOrder
   rejectedRows?: Prisma.SortOrder
@@ -486,6 +667,7 @@ export type DataImportMinOrderByAggregateInput = {
 }
 
 export type DataImportSumOrderByAggregateInput = {
+  sizeBytes?: Prisma.SortOrder
   totalRows?: Prisma.SortOrder
   acceptedRows?: Prisma.SortOrder
   rejectedRows?: Prisma.SortOrder
@@ -542,6 +724,10 @@ export type EnumImportStatusFieldUpdateOperationsInput = {
   set?: $Enums.ImportStatus
 }
 
+export type NullableEnumDataSourceTypeFieldUpdateOperationsInput = {
+  set?: $Enums.DataSourceType | null
+}
+
 export type NullableIntFieldUpdateOperationsInput = {
   set?: number | null
   increment?: number
@@ -589,6 +775,14 @@ export type DataImportUpdateOneRequiredWithoutRecordsNestedInput = {
 export type DataImportCreateWithoutDataSourceInput = {
   id?: string
   status?: $Enums.ImportStatus
+  originalName?: string | null
+  storageKey?: string | null
+  fileType?: $Enums.DataSourceType | null
+  mimeType?: string | null
+  sizeBytes?: bigint | number | null
+  reportingPeriod?: string | null
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: number | null
   acceptedRows?: number
   rejectedRows?: number
@@ -603,6 +797,14 @@ export type DataImportCreateWithoutDataSourceInput = {
 export type DataImportUncheckedCreateWithoutDataSourceInput = {
   id?: string
   status?: $Enums.ImportStatus
+  originalName?: string | null
+  storageKey?: string | null
+  fileType?: $Enums.DataSourceType | null
+  mimeType?: string | null
+  sizeBytes?: bigint | number | null
+  reportingPeriod?: string | null
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: number | null
   acceptedRows?: number
   rejectedRows?: number
@@ -647,6 +849,14 @@ export type DataImportScalarWhereInput = {
   id?: Prisma.StringFilter<"DataImport"> | string
   dataSourceId?: Prisma.StringFilter<"DataImport"> | string
   status?: Prisma.EnumImportStatusFilter<"DataImport"> | $Enums.ImportStatus
+  originalName?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  storageKey?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  fileType?: Prisma.EnumDataSourceTypeNullableFilter<"DataImport"> | $Enums.DataSourceType | null
+  mimeType?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  sizeBytes?: Prisma.BigIntNullableFilter<"DataImport"> | bigint | number | null
+  reportingPeriod?: Prisma.StringNullableFilter<"DataImport"> | string | null
+  replaceExistingPeriod?: Prisma.BoolFilter<"DataImport"> | boolean
+  isActive?: Prisma.BoolFilter<"DataImport"> | boolean
   totalRows?: Prisma.IntNullableFilter<"DataImport"> | number | null
   acceptedRows?: Prisma.IntFilter<"DataImport"> | number
   rejectedRows?: Prisma.IntFilter<"DataImport"> | number
@@ -659,6 +869,14 @@ export type DataImportScalarWhereInput = {
 export type DataImportCreateWithoutColumnMappingsInput = {
   id?: string
   status?: $Enums.ImportStatus
+  originalName?: string | null
+  storageKey?: string | null
+  fileType?: $Enums.DataSourceType | null
+  mimeType?: string | null
+  sizeBytes?: bigint | number | null
+  reportingPeriod?: string | null
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: number | null
   acceptedRows?: number
   rejectedRows?: number
@@ -674,6 +892,14 @@ export type DataImportUncheckedCreateWithoutColumnMappingsInput = {
   id?: string
   dataSourceId: string
   status?: $Enums.ImportStatus
+  originalName?: string | null
+  storageKey?: string | null
+  fileType?: $Enums.DataSourceType | null
+  mimeType?: string | null
+  sizeBytes?: bigint | number | null
+  reportingPeriod?: string | null
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: number | null
   acceptedRows?: number
   rejectedRows?: number
@@ -703,6 +929,14 @@ export type DataImportUpdateToOneWithWhereWithoutColumnMappingsInput = {
 export type DataImportUpdateWithoutColumnMappingsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -718,6 +952,14 @@ export type DataImportUncheckedUpdateWithoutColumnMappingsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   dataSourceId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -731,6 +973,14 @@ export type DataImportUncheckedUpdateWithoutColumnMappingsInput = {
 export type DataImportCreateWithoutRecordsInput = {
   id?: string
   status?: $Enums.ImportStatus
+  originalName?: string | null
+  storageKey?: string | null
+  fileType?: $Enums.DataSourceType | null
+  mimeType?: string | null
+  sizeBytes?: bigint | number | null
+  reportingPeriod?: string | null
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: number | null
   acceptedRows?: number
   rejectedRows?: number
@@ -746,6 +996,14 @@ export type DataImportUncheckedCreateWithoutRecordsInput = {
   id?: string
   dataSourceId: string
   status?: $Enums.ImportStatus
+  originalName?: string | null
+  storageKey?: string | null
+  fileType?: $Enums.DataSourceType | null
+  mimeType?: string | null
+  sizeBytes?: bigint | number | null
+  reportingPeriod?: string | null
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: number | null
   acceptedRows?: number
   rejectedRows?: number
@@ -775,6 +1033,14 @@ export type DataImportUpdateToOneWithWhereWithoutRecordsInput = {
 export type DataImportUpdateWithoutRecordsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -790,6 +1056,14 @@ export type DataImportUncheckedUpdateWithoutRecordsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   dataSourceId?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -803,6 +1077,14 @@ export type DataImportUncheckedUpdateWithoutRecordsInput = {
 export type DataImportCreateManyDataSourceInput = {
   id?: string
   status?: $Enums.ImportStatus
+  originalName?: string | null
+  storageKey?: string | null
+  fileType?: $Enums.DataSourceType | null
+  mimeType?: string | null
+  sizeBytes?: bigint | number | null
+  reportingPeriod?: string | null
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: number | null
   acceptedRows?: number
   rejectedRows?: number
@@ -815,6 +1097,14 @@ export type DataImportCreateManyDataSourceInput = {
 export type DataImportUpdateWithoutDataSourceInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -829,6 +1119,14 @@ export type DataImportUpdateWithoutDataSourceInput = {
 export type DataImportUncheckedUpdateWithoutDataSourceInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -843,6 +1141,14 @@ export type DataImportUncheckedUpdateWithoutDataSourceInput = {
 export type DataImportUncheckedUpdateManyWithoutDataSourceInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
   status?: Prisma.EnumImportStatusFieldUpdateOperationsInput | $Enums.ImportStatus
+  originalName?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  storageKey?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  fileType?: Prisma.NullableEnumDataSourceTypeFieldUpdateOperationsInput | $Enums.DataSourceType | null
+  mimeType?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sizeBytes?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  reportingPeriod?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  replaceExistingPeriod?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  isActive?: Prisma.BoolFieldUpdateOperationsInput | boolean
   totalRows?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   acceptedRows?: Prisma.IntFieldUpdateOperationsInput | number
   rejectedRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -896,6 +1202,14 @@ export type DataImportSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   id?: boolean
   dataSourceId?: boolean
   status?: boolean
+  originalName?: boolean
+  storageKey?: boolean
+  fileType?: boolean
+  mimeType?: boolean
+  sizeBytes?: boolean
+  reportingPeriod?: boolean
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: boolean
   acceptedRows?: boolean
   rejectedRows?: boolean
@@ -913,6 +1227,14 @@ export type DataImportSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   id?: boolean
   dataSourceId?: boolean
   status?: boolean
+  originalName?: boolean
+  storageKey?: boolean
+  fileType?: boolean
+  mimeType?: boolean
+  sizeBytes?: boolean
+  reportingPeriod?: boolean
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: boolean
   acceptedRows?: boolean
   rejectedRows?: boolean
@@ -927,6 +1249,14 @@ export type DataImportSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   id?: boolean
   dataSourceId?: boolean
   status?: boolean
+  originalName?: boolean
+  storageKey?: boolean
+  fileType?: boolean
+  mimeType?: boolean
+  sizeBytes?: boolean
+  reportingPeriod?: boolean
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: boolean
   acceptedRows?: boolean
   rejectedRows?: boolean
@@ -941,6 +1271,14 @@ export type DataImportSelectScalar = {
   id?: boolean
   dataSourceId?: boolean
   status?: boolean
+  originalName?: boolean
+  storageKey?: boolean
+  fileType?: boolean
+  mimeType?: boolean
+  sizeBytes?: boolean
+  reportingPeriod?: boolean
+  replaceExistingPeriod?: boolean
+  isActive?: boolean
   totalRows?: boolean
   acceptedRows?: boolean
   rejectedRows?: boolean
@@ -950,7 +1288,7 @@ export type DataImportSelectScalar = {
   createdAt?: boolean
 }
 
-export type DataImportOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "dataSourceId" | "status" | "totalRows" | "acceptedRows" | "rejectedRows" | "errorDetails" | "startedAt" | "completedAt" | "createdAt", ExtArgs["result"]["dataImport"]>
+export type DataImportOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "dataSourceId" | "status" | "originalName" | "storageKey" | "fileType" | "mimeType" | "sizeBytes" | "reportingPeriod" | "replaceExistingPeriod" | "isActive" | "totalRows" | "acceptedRows" | "rejectedRows" | "errorDetails" | "startedAt" | "completedAt" | "createdAt", ExtArgs["result"]["dataImport"]>
 export type DataImportInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   dataSource?: boolean | Prisma.DataSourceDefaultArgs<ExtArgs>
   columnMappings?: boolean | Prisma.DataImport$columnMappingsArgs<ExtArgs>
@@ -975,6 +1313,14 @@ export type $DataImportPayload<ExtArgs extends runtime.Types.Extensions.Internal
     id: string
     dataSourceId: string
     status: $Enums.ImportStatus
+    originalName: string | null
+    storageKey: string | null
+    fileType: $Enums.DataSourceType | null
+    mimeType: string | null
+    sizeBytes: bigint | null
+    reportingPeriod: string | null
+    replaceExistingPeriod: boolean
+    isActive: boolean
     totalRows: number | null
     acceptedRows: number
     rejectedRows: number
@@ -1411,6 +1757,14 @@ export interface DataImportFieldRefs {
   readonly id: Prisma.FieldRef<"DataImport", 'String'>
   readonly dataSourceId: Prisma.FieldRef<"DataImport", 'String'>
   readonly status: Prisma.FieldRef<"DataImport", 'ImportStatus'>
+  readonly originalName: Prisma.FieldRef<"DataImport", 'String'>
+  readonly storageKey: Prisma.FieldRef<"DataImport", 'String'>
+  readonly fileType: Prisma.FieldRef<"DataImport", 'DataSourceType'>
+  readonly mimeType: Prisma.FieldRef<"DataImport", 'String'>
+  readonly sizeBytes: Prisma.FieldRef<"DataImport", 'BigInt'>
+  readonly reportingPeriod: Prisma.FieldRef<"DataImport", 'String'>
+  readonly replaceExistingPeriod: Prisma.FieldRef<"DataImport", 'Boolean'>
+  readonly isActive: Prisma.FieldRef<"DataImport", 'Boolean'>
   readonly totalRows: Prisma.FieldRef<"DataImport", 'Int'>
   readonly acceptedRows: Prisma.FieldRef<"DataImport", 'Int'>
   readonly rejectedRows: Prisma.FieldRef<"DataImport", 'Int'>

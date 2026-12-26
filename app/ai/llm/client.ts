@@ -29,6 +29,13 @@ export class LlmRateLimitError extends Error {
     }
 }
 
+export class LlmProviderRequestError extends Error {
+    constructor(public readonly status: number, public readonly providerMessage: string) {
+        super("The AI provider rejected the request.");
+        this.name = "LlmProviderRequestError";
+    }
+}
+
 export class LlmConnectionError extends Error {
     constructor() {
         super("The AI service could not be reached. Please try again shortly.");
@@ -158,6 +165,9 @@ async function callChatCompletions(
                     tool_choice: tools.length > 0 ? "auto" : undefined,
                     temperature: 0,
                     max_completion_tokens: MAX_COMPLETION_TOKENS,
+                    // GPT-OSS defaults to medium reasoning; low reserves more of the
+                    // fixed completion budget for structured tool arguments.
+                    ...(model.startsWith("openai/gpt-oss-") ? { reasoning_effort: "low" } : {}),
                 }),
                 cache: "no-store",
             });
@@ -212,6 +222,10 @@ async function callChatCompletions(
                 }
 
                 throw new LlmRateLimitError(retryAfterSeconds);
+            }
+
+            if (response.status === 400) {
+                throw new LlmProviderRequestError(response.status, text.slice(0, 500));
             }
 
             throw new Error(`LLM request failed: ${response.status} ${text.slice(0, 300)}`);

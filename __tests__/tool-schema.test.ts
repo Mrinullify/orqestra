@@ -1,3 +1,5 @@
+import { multiStepAnalyticsSchema } from "@/app/ai/tools/multi-step-analytics";
+import { analyticalPlanSchema } from "@/app/ai/dynamic-sql/plan";
 import {
     allowNullForOptionalAnalysisMetadata,
     normalizeOptionalAnalysisMetadata,
@@ -51,5 +53,45 @@ describe("Groq tool schema compatibility", () => {
             steps: [],
         };
         expect(normalizeOptionalAnalysisMetadata(input)).toEqual(input);
+    });
+});
+
+
+describe("planner validation boundaries", () => {
+    const plan = {
+        dataSourceId: "dataset-1",
+        metrics: [{ operation: "count", alias: "total" }],
+        filters: [],
+        groupBy: [],
+        orderBy: [],
+    };
+
+    it("accepts the maximum query limit and rejects values above 100", () => {
+        expect(analyticalPlanSchema.safeParse({ ...plan, limit: 100 }).success).toBe(true);
+        expect(analyticalPlanSchema.safeParse({ ...plan, limit: 101 }).success).toBe(false);
+        expect(analyticalPlanSchema.safeParse({ ...plan, limit: 0 }).success).toBe(false);
+    });
+
+    it("normalizes null optional analysis metadata before strict multi-step validation", () => {
+        const raw = {
+            analysis: {
+                intent: "comparison",
+                objective: "Compare hires and exits",
+                population: "All employees",
+                timeWindow: null,
+                comparisonBasis: null,
+                evidenceNeeded: [],
+                limitationChecks: [],
+            },
+            steps: [{
+                id: "total_count",
+                type: "query",
+                description: "Count employees",
+                plan: { ...plan, limit: 100 },
+            }],
+        };
+        const normalized = normalizeOptionalAnalysisMetadata(raw);
+        expect(multiStepAnalyticsSchema.safeParse(normalized).success).toBe(true);
+        expect(multiStepAnalyticsSchema.safeParse(raw).success).toBe(false);
     });
 });

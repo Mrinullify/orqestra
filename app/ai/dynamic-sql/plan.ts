@@ -29,7 +29,8 @@ export const analyticalPlanSchema = z.object({
         field: z.string().min(1),
         direction: z.enum(["asc", "desc"]),
     }).strict()).max(5).default([]),
-    limit: z.number().int().min(1).max(100).default(100),
+    limit: z.number().int().min(1).max(100).default(100)
+        .describe("Maximum rows to return. Must be an integer between 1 and 100; never exceed 100."),
 }).strict();
 
 export type AnalyticalPlan = z.infer<typeof analyticalPlanSchema>;

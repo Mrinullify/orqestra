@@ -229,7 +229,7 @@ export async function executeMultiStepAnalytics(
 
 export const multiStepAnalyticsTool: ToolDefinition<typeof multiStepAnalyticsSchema> = {
     name: "run_multi_step_analytics",
-    description: "Run a structured plan of 1-5 database queries, then optional calculations (queries first). Use for any count, average, grouping, comparison or ratio. Never write SQL. For last-N-months use relativeDateFilters with anchor dataset_max, sharing one anchorColumn across compared queries. To compare groups, give both queries the same groupBy and add a grouped_calculation.",
+    description: "Run a structured plan of 1-5 database queries, then optional calculations (queries first). Use for any count, average, grouping, comparison or ratio. Never write SQL. Every query plan limit must be an integer from 1 to 100; do not exceed 100. For last-N-months use relativeDateFilters with anchor dataset_max, sharing one anchorColumn across compared queries. To compare groups, give both queries the same groupBy and add a grouped_calculation.",
     inputSchema: multiStepAnalyticsSchema,
     allowedRoles: ["HR"],
     execute: async (input, context) => executeMultiStepAnalytics(context, input),

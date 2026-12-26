@@ -110,9 +110,9 @@ const clarificationTool: LlmTool = {
     },
 };
 
-// Groq's free plan allows 8k tokens per minute. Keep the estimated input below
-// 5.5k so the completion has room. UTF-8 bytes / 3 is still conservative;
-// it is a safety estimator, not a substitute for the provider's exact tokenizer.
+// This is an application-side input estimate, not Groq's context-window or
+// tokens-per-minute quota. UTF-8 bytes / 3 is approximate and must be checked
+// against actual provider usage in production telemetry.
 const MAX_PLANNER_INPUT_TOKEN_ESTIMATE = 5_500;
 const MAX_HISTORY_TOKEN_ESTIMATE = 500;
 const MAX_HISTORY_MESSAGES = 4;

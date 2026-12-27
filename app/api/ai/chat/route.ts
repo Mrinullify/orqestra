@@ -6,6 +6,7 @@ import { z } from "zod";
 import { generateResponse, LlmConnectionError, LlmRateLimitError, LlmRequestTooLargeError, LlmToolValidationError,
     CONTEXT_WINDOW_TOKENS, MAX_COMPLETION_TOKENS, TOKENS_PER_MINUTE, type LlmMessage, type LlmTool } from "@/app/ai/llm/client";
 import { dropNullOptionals, toProviderSchema } from "@/app/ai/llm/tool-schema";
+import { describeGroupGap } from "@/app/ai/analytics/group-gap";
 import { selectLlmModelTier } from "@/app/ai/llm/model-router";
 import { HR_METRIC_REGISTRY } from "@/app/ai/analytics/hr-metric-registry";
 import { toolRegistry, executeTool } from "@/app/ai/tools";
@@ -93,7 +94,7 @@ const requestSchema = z.object({
 // read-only and are independently role-checked again by executeTool().
 const AI_ANALYTICS_TOOLS = new Set([
     "run_dynamic_analytics",
-    "run_multi_step_analytics",
+    "run_comparison",
     "query_company_data",
     "run_advanced_hr_analytics",
 ]);
@@ -143,7 +144,8 @@ ASK BEFORE GUESSING
 
 CHOOSING A TOOL
 - One count, average or breakdown: run_dynamic_analytics, e.g. {"dataSourceId":"<id>","metrics":[{"operation":"count","alias":"headcount"}],"groupBy":["department"],"chart":true}
-- Comparing or calculating across two queries: run_multi_step_analytics, with analysis and steps; each query step holds its fields inside "plan".
+- Two things compared: run_comparison, e.g. {"queries":[<query>,<query>],"operation":"subtract"}. Each query has the same fields as run_dynamic_analytics.
+- "Why is X highest/lowest?": run_comparison without operation: (1) the metric grouped by X's column, (2) the same metric grouped by that column and job_level or another likely explanation.
 - query_company_data is only for listing individual employees.
 - chart is true if the user asked for a chart, now or earlier in this conversation.
 
@@ -443,18 +445,19 @@ export async function POST(request: Request) {
             }
 
             try {
-                if (
-                    rawArgs
-                    && typeof rawArgs === "object"
-                    && "dataSourceId" in rawArgs
-                    && (rawArgs as { dataSourceId?: unknown }).dataSourceId !== parsed.data.dataSourceId
-                ) {
+                // Check the dataset on the call itself and on every nested query.
+                const call = rawArgs as { queries?: unknown; dataSourceId?: unknown } | null;
+                const targets = [call, ...(Array.isArray(call?.queries) ? call.queries : [])] as Array<{ dataSourceId?: unknown } | null>;
+                if (targets.some((t) => t?.dataSourceId !== undefined && t.dataSourceId !== parsed.data.dataSourceId)) {
                     throw new Error("The requested dataset does not match the dataset selected in Copilot.");
                 }
 
                 let result: unknown = await executeTool(toolCall.function.name, rawArgs, context);
-                if (toolCall.function.name === "run_multi_step_analytics") {
-                    const compact = compactMultiStepResult(result);
+                // A comparison returns the same shape as a multi-step run.
+                const toolName = toolCall.function.name === "run_comparison" ? "run_multi_step_analytics" : toolCall.function.name;
+                const plans = (call?.queries ?? [call]) as Parameters<typeof describeGroupGap>[0][];
+                if (toolName === "run_multi_step_analytics" || toolName === "run_dynamic_analytics") {
+                    const compact = compactMultiStepResult(toolName === "run_dynamic_analytics" ? { results: { query: result } } : result);
                     if (compact) interpretationInputs.push(compact);
                 }
 
@@ -510,16 +513,20 @@ export async function POST(request: Request) {
                         offset: continuationResult.nextOffset,
                     }
                     : undefined;
-                const table = buildCopilotTablePayload(toolCall.function.name, result, continuation);
+                const table = buildCopilotTablePayload(toolName, result, continuation);
                 if (table) tables.push(table);
 
                 const chartArgs = rawArgs as { chart?: boolean; analysis?: { chart?: boolean } };
                 const modelWantsChart = chartArgs.chart === true || chartArgs.analysis?.chart === true;
                 if (chartRequested || modelWantsChart) {
-                    if (toolCall.function.name === "run_multi_step_analytics") chart = buildChartFromSteps(result);
+                    if (toolName === "run_multi_step_analytics") chart = buildChartFromSteps(result);
                     if (toolCall.function.name === "run_dynamic_analytics") chart = buildChartFromSteps({ results: { query: result } });
                 }
-                formattedResults.push(formatCopilotToolResult(toolCall.function.name, result));
+                const firstResult = toolName === "run_dynamic_analytics"
+                    ? result : (result as { results?: Record<string, unknown> } | null)?.results?.query_1;
+                const gap = plans[0] ? describeGroupGap(plans[0], firstResult) : null;
+                if (gap) formattedResults.push(gap);
+                formattedResults.push(formatCopilotToolResult(toolName, result));
             } catch (error) {
                 // Keep the user-facing message safe while retaining the actual
                 // failure reason in server logs for debugging tool execution.
@@ -541,6 +548,7 @@ export async function POST(request: Request) {
                             "Explain the business meaning of the supplied database results in concise, clear language.",
                             "Use only values present in the supplied results. Never invent counts, dates, percentages, or causes.",
                             "Distinguish observed comparisons from causation. Do not claim that one metric caused another.",
+                            "For why questions, name the differences in the data that accompany the result and say this does not prove the cause.",
                             "Explain calculated net changes and ratios accurately. If a denominator is zero or a required metric is absent, state the limitation.",
                             "Mention relevant reporting-period or data-coverage limitations when present.",
                             "Do not generate SQL or request more tools. Do not repeat raw JSON.",

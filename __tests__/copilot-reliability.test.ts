@@ -18,6 +18,8 @@ jest.mock("@/app/ai/tools", () => {
     return { toolRegistry: new Map([[multiStepAnalyticsTool.name, multiStepAnalyticsTool]]), executeTool: mockExecuteTool };
 });
 
+import { describeGroupGap } from "@/app/ai/analytics/group-gap";
+import { toMultiStepInput } from "@/app/ai/tools/comparison";
 import { analyticalPlanSchema } from "@/app/ai/dynamic-sql/plan";
 import { executeMultiStepAnalytics, multiStepAnalyticsSchema } from "@/app/ai/tools/multi-step-analytics";
 import { dropNullOptionals, toProviderSchema } from "@/app/ai/llm/tool-schema";
@@ -127,6 +129,16 @@ describe("chat route failures", () => {
         mockExecuteTool.mockResolvedValue({ rows: [{ department: "HR", n: 3 }] });
         const body = await (await ask()).json();
         expect(body.chart.points).toEqual([{ label: "HR", value: 3 }]);
+    });
+    it("builds the bookkeeping for a two-query comparison", () => {
+        const q = plan({ groupBy: ["department"] });
+        const input = toMultiStepInput({ queries: [analyticalPlanSchema.parse(q), analyticalPlanSchema.parse(q)], operation: "subtract" });
+        expect(input.steps.map((step) => step.type)).toEqual(["query", "query", "grouped_calculation"]);
+    });
+    it("computes the highest to lowest gap in code", () => {
+        const salary = { groupBy: ["department"], limit: 100, metrics: [{ operation: "average", alias: "a" }] };
+        expect(describeGroupGap(salary, { rows: [{ department: "HR", a: 100 }, { department: "Eng", a: 150 }] }))
+            .toBe("Highest: Eng (150). Lowest: HR (100). Difference: 50, 50% higher.");
     });
     it("repairs a provider validation error once", async () => {
         fetchMock.mockResolvedValueOnce(invalid()).mockResolvedValueOnce(completion(JSON.stringify(args())));

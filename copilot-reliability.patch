@@ -1,0 +1,541 @@
+diff --git a/__tests__/copilot-reliability.test.ts b/__tests__/copilot-reliability.test.ts
+new file mode 100644
+index 0000000..68e8f16
+--- /dev/null
++++ b/__tests__/copilot-reliability.test.ts
+@@ -0,0 +1,141 @@
++/** @jest-environment node */
++jest.mock("server-only", () => ({}));
++jest.mock("@/app/lib/ai/approvals", () => ({ ApprovalRequiredError: class extends Error {} }));
++jest.mock("@/app/lib/ai/context", () => ({
++    getToolContext: async () => ({ userId: "u", organizationId: "o", role: "HR", requestId: "r", source: "AI" }),
++}));
++jest.mock("@/app/services/data/schema-context.service", () => ({
++    getSelectedDatasetSchemaContext: async () => ({
++        dataSourceId: "d", datasetName: "D", periodMode: "SNAPSHOT", activeImportCount: 1,
++        availableReportingPeriods: ["Current"], columns: [{ name: "department", type: "string" }],
++    }),
++}));
++const mockRun = jest.fn();
++jest.mock("@/app/services/data/dynamic-analytics.service", () => ({ executeDynamicAnalytics: mockRun }));
++const mockExecuteTool = jest.fn();
++jest.mock("@/app/ai/tools", () => {
++    const { multiStepAnalyticsTool } = jest.requireActual("@/app/ai/tools/multi-step-analytics");
++    return { toolRegistry: new Map([[multiStepAnalyticsTool.name, multiStepAnalyticsTool]]), executeTool: mockExecuteTool };
++});
++
++import { analyticalPlanSchema } from "@/app/ai/dynamic-sql/plan";
++import { executeMultiStepAnalytics, multiStepAnalyticsSchema } from "@/app/ai/tools/multi-step-analytics";
++import { dropNullOptionals, toProviderSchema } from "@/app/ai/llm/tool-schema";
++
++process.env.GROQ_API_KEY = "test";
++// eslint-disable-next-line @typescript-eslint/no-require-imports
++const { POST } = require("@/app/api/ai/chat/route") as typeof import("@/app/api/ai/chat/route");
++
++const context = { userId: "u", organizationId: "o", role: "HR" as const, requestId: "r", source: "AI" as const };
++const plan = (extra: object = {}) => ({ dataSourceId: "d", metrics: [{ operation: "count", alias: "n" }], ...extra });
++const args = (analysis: object = {}, extra: object = {}) => ({
++    analysis: { intent: "metric_lookup", objective: "count", population: "all", ...analysis },
++    steps: [{ id: "a", type: "query", description: "count", plan: plan(extra) }],
++});
++const reply = (status: number, body: object) => new Response(JSON.stringify(body), { status });
++const completion = (argumentsText: string, finish_reason = "tool_calls") => reply(200, {
++    choices: [{ finish_reason, message: { role: "assistant", content: null, tool_calls: [
++        { id: "1", type: "function", function: { name: "run_multi_step_analytics", arguments: argumentsText } },
++    ] } }],
++});
++const invalid = () => reply(400, { error: { code: "tool_use_failed",
++    message: "tool call validation failed: /steps/0/plan/limit: must be <= 100", failed_generation: "SECRET" } });
++const ask = () => POST(new Request("http://x", { method: "POST",
++    body: JSON.stringify({ message: "How many?", dataSourceId: "d" }) }));
++
++let fetchMock: jest.SpyInstance;
++beforeEach(() => {
++    jest.clearAllMocks();
++    jest.spyOn(console, "info").mockImplementation(() => {});
++    jest.spyOn(console, "warn").mockImplementation(() => {});
++    jest.spyOn(console, "error").mockImplementation(() => {});
++    fetchMock = jest.spyOn(global, "fetch");
++});
++
++describe("optional fields", () => {
++    it.each(["timeWindow", "comparisonBasis"])("%s may be omitted or null, but Zod itself stays strict", (field) => {
++        expect(multiStepAnalyticsSchema.safeParse(args()).success).toBe(true);
++        const withNull = args({ [field]: null });
++        expect(multiStepAnalyticsSchema.safeParse(withNull).success).toBe(false);
++        expect(multiStepAnalyticsSchema.safeParse(dropNullOptionals(withNull, multiStepAnalyticsSchema)).success).toBe(true);
++    });
++    it("tells the provider that optional fields accept null", () => {
++        const analysis = (toProviderSchema(multiStepAnalyticsSchema) as { properties: Record<string, { properties: Record<string, { type: unknown }> }> }).properties.analysis;
++        expect(analysis.properties.timeWindow.type).toEqual(["string", "null"]);
++        expect(analysis.properties.objective.type).toBe("string");
++    });
++    it("keeps null on required fields, such as an eq-null filter value", () => {
++        const input = args({ objective: null }, { filters: [{ column: "department", operator: "eq", value: null }] });
++        const cleaned = dropNullOptionals(input, multiStepAnalyticsSchema) as { analysis: { objective: unknown }; steps: { plan: { filters: { value: unknown }[] } }[] };
++        expect(cleaned.analysis.objective).toBeNull();
++        expect(cleaned.steps[0].plan.filters[0].value).toBeNull();
++    });
++});
++
++describe("query limit", () => {
++    it("accepts 100 and rejects 101", () => {
++        expect(analyticalPlanSchema.safeParse(plan({ limit: 100 })).success).toBe(true);
++        expect(analyticalPlanSchema.safeParse(plan({ limit: 101 })).success).toBe(false);
++    });
++    it("refuses a comparison over cut-off groups", async () => {
++        mockRun.mockResolvedValue({ rows: [{ department: "A", n: 1 }] });
++        const query = (id: string) => ({ id, type: "query", description: id, plan: plan({ groupBy: ["department"], limit: 1 }) });
++        const input = multiStepAnalyticsSchema.parse({ ...args(), steps: [query("a"), query("b"),
++            { id: "c", type: "grouped_calculation", description: "c", operation: "subtract",
++                left: { stepId: "a", field: "n" }, right: { stepId: "b", field: "n" }, groupBy: ["department"] }] });
++        await expect(executeMultiStepAnalytics(context, input)).rejects.toThrow("cut off");
++    });
++    it("still executes a valid multi-step plan", async () => {
++        mockRun.mockResolvedValueOnce({ rows: [{ n: 10 }] }).mockResolvedValueOnce({ rows: [{ n: 4 }] });
++        const input = multiStepAnalyticsSchema.parse({ ...args(), steps: [
++            { id: "a", type: "query", description: "a", plan: plan() },
++            { id: "b", type: "query", description: "b", plan: plan() },
++            { id: "c", type: "calculation", description: "c", operation: "subtract",
++                left: { stepId: "a", field: "n" }, right: { stepId: "b", field: "n" } }] });
++        expect((await executeMultiStepAnalytics(context, input)).results.c).toMatchObject({ value: 6 });
++    });
++});
++
++describe("chat route failures", () => {
++    it("runs nothing when the reply hit the completion limit", async () => {
++        fetchMock.mockResolvedValueOnce(completion(JSON.stringify(args()), "length"));
++        const response = await ask();
++        expect(response.status).toBe(422);
++        expect(mockExecuteTool).not.toHaveBeenCalled();
++    });
++    it("runs nothing for malformed arguments", async () => {
++        fetchMock.mockResolvedValueOnce(completion('{"analysis":'));
++        expect((await ask()).status).toBe(200);
++        expect(mockExecuteTool).not.toHaveBeenCalled();
++    });
++    it("strips optional nulls before executing", async () => {
++        fetchMock.mockResolvedValueOnce(completion(JSON.stringify(args({ timeWindow: null }))));
++        mockExecuteTool.mockResolvedValue({ results: {} });
++        await ask();
++        expect(mockExecuteTool.mock.calls[0][1].analysis).not.toHaveProperty("timeWindow");
++    });
++    it("repairs a provider validation error once", async () => {
++        fetchMock.mockResolvedValueOnce(invalid()).mockResolvedValueOnce(completion(JSON.stringify(args())));
++        mockExecuteTool.mockResolvedValue({ results: {} });
++        expect((await ask()).status).toBe(200);
++        expect(fetchMock).toHaveBeenCalledTimes(2);
++        expect(fetchMock.mock.calls[1][1].body).toContain("/steps/0/plan/limit");
++    });
++    it("gives a safe 422 after two failures and leaks nothing", async () => {
++        fetchMock.mockImplementation(async () => invalid());
++        const response = await ask();
++        expect(response.status).toBe(422);
++        expect(await response.text()).not.toContain("SECRET");
++        expect(fetchMock).toHaveBeenCalledTimes(2);
++    });
++    it.each([[413, ""], [400, "context_length_exceeded"]])("maps %s %s to a 413", async (status, code) => {
++        fetchMock.mockResolvedValueOnce(reply(status, { error: { code } }));
++        expect((await ask()).status).toBe(413);
++    });
++    it("sends low reasoning effort to gpt-oss", async () => {
++        fetchMock.mockResolvedValueOnce(completion(JSON.stringify(args())));
++        mockExecuteTool.mockResolvedValue({ results: {} });
++        await ask();
++        expect(JSON.parse(fetchMock.mock.calls[0][1].body).reasoning_effort).toBe("low");
++    });
++});
+diff --git a/app/ai/dynamic-sql/plan.ts b/app/ai/dynamic-sql/plan.ts
+index 4a2ec78..b18a1c4 100644
+--- a/app/ai/dynamic-sql/plan.ts
++++ b/app/ai/dynamic-sql/plan.ts
+@@ -29,7 +29,7 @@ export const analyticalPlanSchema = z.object({
+         field: z.string().min(1),
+         direction: z.enum(["asc", "desc"]),
+     }).strict()).max(5).default([]),
+-    limit: z.number().int().min(1).max(100).default(100),
++    limit: z.number().int().min(1).max(100).default(100).describe("Maximum 100. Omit unless a top-N is asked."),
+ }).strict();
+ 
+ export type AnalyticalPlan = z.infer<typeof analyticalPlanSchema>;
+diff --git a/app/ai/llm/client.ts b/app/ai/llm/client.ts
+index 7302084..4eb6379 100644
+--- a/app/ai/llm/client.ts
++++ b/app/ai/llm/client.ts
+@@ -16,7 +16,13 @@ const config = llmConfigSchema.parse({
+     GROQ_COMPLEX_MODEL: process.env.GROQ_COMPLEX_MODEL ?? "openai/gpt-oss-120b",
+ });
+ 
+-const MAX_COMPLETION_TOKENS = 2048;
++// Three different limits, budgeted separately:
++/** Model context window: input + output of ONE request (gpt-oss on Groq). */
++export const CONTEXT_WINDOW_TOKENS = 131_072;
++/** Groq free-plan throughput: tokens per MINUTE across requests. Not the context window. */
++export const TOKENS_PER_MINUTE = 8_000;
++/** Output allowance. gpt-oss spends its hidden reasoning from this too. */
++export const MAX_COMPLETION_TOKENS = 2048;
+ const MAX_RATE_LIMIT_RETRIES = 1;
+ const MAX_NETWORK_RETRIES = 2;
+ const BASE_NETWORK_RETRY_DELAY_MS = 750;
+@@ -36,6 +42,43 @@ export class LlmConnectionError extends Error {
+     }
+ }
+ 
++/** The model produced a tool call that the provider rejected. Nothing was run. */
++export class LlmToolValidationError extends Error {
++    constructor(public readonly problems: string[] = []) {
++        super("The model produced an invalid tool call.");
++        this.name = "LlmToolValidationError";
++    }
++}
++
++/** The request is too big for the context window or the per-minute allowance. */
++export class LlmRequestTooLargeError extends Error {
++    constructor(public readonly reason: "context_window" | "token_allowance") {
++        super("The AI request is too large.");
++        this.name = "LlmRequestTooLargeError";
++    }
++}
++
++function classifyProviderError(status: number, body: string): Error {
++    let code = "";
++    let message = "";
++    try {
++        const parsed = JSON.parse(body) as { error?: { code?: string; message?: string } };
++        code = parsed.error?.code ?? "";
++        message = parsed.error?.message ?? "";
++    } catch { /* non-JSON error page */ }
++
++    if (status === 400 && (code === "tool_use_failed" || code === "output_parse_failed"
++        || /tool call validation failed/i.test(message))) {
++        // Keep only schema paths such as "/steps/0/plan/limit", never user data.
++        const problems = [...new Set(message.match(/\/[A-Za-z0-9_/]+/g) ?? [])].slice(0, 5);
++        return new LlmToolValidationError(problems);
++    }
++    if (status === 400 && code === "context_length_exceeded") return new LlmRequestTooLargeError("context_window");
++    if (status === 413) return new LlmRequestTooLargeError("token_allowance");
++    // The raw body can echo prompts or model output, so it is not included.
++    return new Error(`LLM request failed: ${status}${code ? ` (${code})` : ""}`);
++}
++
+ function isTransientNetworkError(error: unknown): boolean {
+     if (!(error instanceof TypeError)) return false;
+ 
+@@ -158,6 +201,8 @@ async function callChatCompletions(
+                     tool_choice: tools.length > 0 ? "auto" : undefined,
+                     temperature: 0,
+                     max_completion_tokens: MAX_COMPLETION_TOKENS,
++                    // Planning is structured extraction: long reasoning only eats the budget.
++                    ...(model.includes("gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}),
+                 }),
+                 cache: "no-store",
+             });
+@@ -214,7 +259,7 @@ async function callChatCompletions(
+                 throw new LlmRateLimitError(retryAfterSeconds);
+             }
+ 
+-            throw new Error(`LLM request failed: ${response.status} ${text.slice(0, 300)}`);
++            throw classifyProviderError(response.status, text);
+         }
+ 
+         const json = (await response.json()) as {
+diff --git a/app/ai/llm/tool-schema.ts b/app/ai/llm/tool-schema.ts
+new file mode 100644
+index 0000000..a208169
+--- /dev/null
++++ b/app/ai/llm/tool-schema.ts
+@@ -0,0 +1,68 @@
++/**
++ * Bridges our strict Zod tool schemas and what models actually send.
++ * Models often write `null` for a field they mean to leave out. The provider
++ * validates against the schema WE send, so that schema must allow it, and we
++ * remove those nulls before the strict Zod validation on the server.
++ */
++import { z } from "zod";
++
++type Json = Record<string, unknown>;
++
++const UNNEEDED = new Set(["$schema", "additionalProperties", "minLength", "maxLength", "pattern", "default", "minItems", "maxItems"]);
++const SIMPLE = new Set(["string", "number", "integer", "boolean"]);
++
++// "input" mode keeps fields that have defaults optional for the model.
++const jsonSchemaOf = (schema: z.ZodType) => z.toJSONSchema(schema, { io: "input" }) as Json;
++
++function nullable(node: Json): Json {
++    return typeof node.type === "string" && SIMPLE.has(node.type) && !node.enum && !("const" in node)
++        ? { ...node, type: [node.type, "null"] }
++        : { anyOf: [node, { type: "null" }] };
++}
++
++function toProviderNode(node: unknown): unknown {
++    if (Array.isArray(node)) return node.map(toProviderNode);
++    if (!node || typeof node !== "object") return node;
++    const source = node as Json;
++    const required = new Set((source.required as string[] | undefined) ?? []);
++    const output: Json = {};
++    for (const [key, value] of Object.entries(source)) {
++        if (key === "properties") {
++            // Property NAMES are data, so never filter them as keywords.
++            output.properties = Object.fromEntries(Object.entries(value as Json).map(([name, child]) => {
++                const converted = toProviderNode(child) as Json;
++                return [name, required.has(name) ? converted : nullable(converted)];
++            }));
++        } else if (!UNNEEDED.has(key)) {
++            output[key] = toProviderNode(value);
++        }
++    }
++    return output;
++}
++
++export function toProviderSchema(schema: z.ZodType): Json {
++    return toProviderNode(jsonSchemaOf(schema)) as Json;
++}
++
++function strip(value: unknown, node: Json | undefined): unknown {
++    if (!node || !value || typeof value !== "object") return value;
++    if (Array.isArray(value)) return value.map((item) => strip(item, node.items as Json | undefined));
++
++    const record = value as Json;
++    const branches = (node.oneOf ?? node.anyOf) as Json[] | undefined;
++    if (branches) {
++        // Steps are told apart by their literal "type" field.
++        const branch = branches.find((b) => (b.properties as Record<string, Json> | undefined)?.type?.const === record.type);
++        return strip(value, branch);
++    }
++    const properties = (node.properties ?? {}) as Record<string, Json>;
++    const required = new Set((node.required as string[] | undefined) ?? []);
++    return Object.fromEntries(Object.entries(record)
++        .filter(([key, child]) => !(child === null && key in properties && !required.has(key)))
++        .map(([key, child]) => [key, strip(child, properties[key])]));
++}
++
++/** Removes nulls only from OPTIONAL fields. Required fields are left to Zod. */
++export function dropNullOptionals(args: unknown, schema: z.ZodType): unknown {
++    return strip(args, jsonSchemaOf(schema));
++}
+diff --git a/app/ai/tools/multi-step-analytics.ts b/app/ai/tools/multi-step-analytics.ts
+index f178c44..5027149 100644
+--- a/app/ai/tools/multi-step-analytics.ts
++++ b/app/ai/tools/multi-step-analytics.ts
+@@ -181,15 +181,32 @@ export async function executeMultiStepAnalytics(
+     const results: Record<string, unknown> = {};
+     for (const item of queryResults) results[item.id] = item.result;
+ 
+-    // A truncated result (100 rows) could hide a group, so never zero-fill then.
++    const truncationWarnings = querySteps.flatMap((step) => {
++        const rows = (results[step.id] as { rows?: unknown[] }).rows ?? [];
++        return step.plan.groupBy.length && rows.length >= step.plan.limit
++            ? [`${step.id}: only the first ${step.plan.limit} groups are shown.`] : [];
++    });
++
++    // A result that filled its row limit may be missing groups. Calculating on
++    // it would give wrong totals, so refuse instead of silently truncating.
++    for (const step of calculationSteps) {
++        if (step.type !== "grouped_calculation") continue;
++        for (const reference of [step.left, step.right]) {
++            const plan = queryById.get(reference.stepId)!.plan;
++            const rows = (results[reference.stepId] as { rows?: unknown[] }).rows ?? [];
++            if (rows.length >= plan.limit) {
++                throw new Error(`Grouped results were cut off at ${plan.limit} rows, so no comparison was calculated. Add a filter or group by fewer columns.`);
++            }
++        }
++    }
++
+     const isCount = (reference: ResultReference) => {
+         const plan = queryById.get(reference.stepId)?.plan;
+         const rows = (results[reference.stepId] as { rows?: unknown[] }).rows ?? [];
+-        return Boolean(plan && rows.length < plan.limit
+-            && plan.metrics.some((m) => m.alias === reference.field && m.operation === "count"));
++        return Boolean(plan && rows.length < plan.limit && plan.metrics.some((m) => m.alias === reference.field && m.operation === "count"));
+     };
+ 
+-    const warnings: string[] = [];
++    const warnings: string[] = [...truncationWarnings];
+     for (const step of calculationSteps) {
+         if (step.type === "grouped_calculation") {
+             const leftResult = results[step.left.stepId] as { rows?: unknown };
+diff --git a/app/api/ai/chat/route.ts b/app/api/ai/chat/route.ts
+index a4a02e4..708fa95 100644
+--- a/app/api/ai/chat/route.ts
++++ b/app/api/ai/chat/route.ts
+@@ -3,7 +3,9 @@ import "server-only";
+ import { NextResponse } from "next/server";
+ import { z } from "zod";
+ 
+-import { generateResponse, LlmConnectionError, LlmRateLimitError, type LlmMessage, type LlmTool } from "@/app/ai/llm/client";
++import { generateResponse, LlmConnectionError, LlmRateLimitError, LlmRequestTooLargeError, LlmToolValidationError,
++    CONTEXT_WINDOW_TOKENS, MAX_COMPLETION_TOKENS, TOKENS_PER_MINUTE, type LlmMessage, type LlmTool } from "@/app/ai/llm/client";
++import { dropNullOptionals, toProviderSchema } from "@/app/ai/llm/tool-schema";
+ import { selectLlmModelTier } from "@/app/ai/llm/model-router";
+ import { buildHrMetricGuidance } from "@/app/ai/analytics/hr-metric-registry";
+ import { toolRegistry, executeTool } from "@/app/ai/tools";
+@@ -105,14 +107,17 @@ const clarificationTool: LlmTool = {
+     function: {
+         name: "ask_clarification",
+         description: "Ask the user what they mean before running anything.",
+-        parameters: z.toJSONSchema(clarificationSchema),
++        parameters: toProviderSchema(clarificationSchema),
+     },
+ };
+ 
+-// Groq's free plan allows 8k tokens per minute. Keep the estimated input below
+-// 5.5k so the completion has room. UTF-8 bytes / 3 is still conservative;
+-// it is a safety estimator, not a substitute for the provider's exact tokenizer.
+-const MAX_PLANNER_INPUT_TOKEN_ESTIMATE = 5_500;
++// Input must leave room for the completion in both the context window and the
++// per-minute allowance; 500 covers provider framing. UTF-8 bytes / 3 is a
++// conservative estimate, not the provider's tokenizer (see logged actual usage).
++const MAX_PLANNER_INPUT_TOKEN_ESTIMATE = Math.min(
++    CONTEXT_WINDOW_TOKENS - MAX_COMPLETION_TOKENS,
++    TOKENS_PER_MINUTE - MAX_COMPLETION_TOKENS - 500,
++);
+ const MAX_HISTORY_TOKEN_ESTIMATE = 500;
+ const MAX_HISTORY_MESSAGES = 4;
+ const MAX_HISTORY_MESSAGE_TOKEN_ESTIMATE = 160;
+@@ -143,32 +148,11 @@ RULES
+ - Sum and average need number columns; date windows need date columns.
+ - A missing exit_date is not an exit. Net change = hires - exits. Hires/exits is not attrition; attrition needs average headcount.
+ - Association is not causation.
++- Keep tool arguments short: omit optional fields, evidenceNeeded and limitationChecks. limit is at most 100.
+ `.trim();
+ 
+ const analyticalGuidance = buildHrMetricGuidance();
+ 
+-// Drop JSON Schema keywords the model does not need. Zod still enforces them.
+-const UNNEEDED_KEYS = new Set(["$schema", "additionalProperties", "minLength", "maxLength", "pattern", "default", "minItems", "maxItems"]);
+-function compactSchema(value: unknown): unknown {
+-    if (Array.isArray(value)) return value.map(compactSchema);
+-    if (!value || typeof value !== "object") return value;
+-    return Object.fromEntries(Object.entries(value)
+-        .filter(([key]) => !UNNEEDED_KEYS.has(key))
+-        .map(([key, child]) => [key, compactSchema(child)]));
+-}
+-
+-function schemaToJsonSchema(schema: z.ZodType): Record<string, unknown> {
+-    const zAny = schema as unknown as {
+-        toJSONSchema?: () => Record<string, unknown>;
+-    };
+-
+-    if (!zAny.toJSONSchema) {
+-        throw new Error("Tool schema cannot be converted to JSON Schema.");
+-    }
+-
+-    return zAny.toJSONSchema();
+-}
+-
+ function buildToolDefinitions(context: ToolContext): LlmTool[] {
+     const analytics: LlmTool[] = Array.from(toolRegistry.values())
+         .filter((tool) => AI_ANALYTICS_TOOLS.has(tool.name)
+@@ -178,12 +162,29 @@ function buildToolDefinitions(context: ToolContext): LlmTool[] {
+             function: {
+                 name: tool.name,
+                 description: tool.description,
+-                parameters: compactSchema(schemaToJsonSchema(tool.inputSchema)) as Record<string, unknown>,
++                parameters: toProviderSchema(tool.inputSchema),
+             },
+         }));
+     return analytics.length ? [...analytics, clarificationTool] : [];
+ }
+ 
++// One repair attempt with the rejected schema paths. Never an identical resend.
++async function planWithOneRepair(
++    messages: LlmMessage[], tools: LlmTool[], model: "standard" | "complex", requestId: string,
++) {
++    try {
++        return await generateResponse(messages, tools, { model });
++    } catch (error) {
++        if (!(error instanceof LlmToolValidationError)) throw error;
++        console.warn(`[AI ${requestId}] invalid tool call, retrying once`, { problems: error.problems });
++        const note: LlmMessage = {
++            role: "system",
++            content: `Your previous tool call was rejected${error.problems.length ? ` at ${error.problems.join(", ")}` : ""}. Follow the tool schema exactly and keep it short.`,
++        };
++        return generateResponse([...messages, note], tools, { model });
++    }
++}
++
+ function safeToolError(error: unknown): string {
+     if (error instanceof ApprovalRequiredError) {
+         return "This action requires explicit approval before it can be executed.";
+@@ -211,6 +212,7 @@ function safeToolError(error: unknown): string {
+         || error.message.startsWith("This snapshot dataset")
+         || error.message.startsWith("The requested dataset does not match")
+         || error.message.startsWith("No active import exists for reporting period")
++        || error.message.startsWith("Grouped results were cut off")
+     )) {
+         return error.message;
+     }
+@@ -374,7 +376,7 @@ export async function POST(request: Request) {
+         // analytics tools are exposed, so model tier is based on user intent only.
+         const modelTier = selectLlmModelTier(parsed.data.message);
+         console.info(`[AI ${context.requestId}] selected model tier: ${modelTier}`);
+-        const response = await generateResponse(messages, tools, { model: modelTier });
++        const response = await planWithOneRepair(messages, tools, modelTier, context.requestId);
+ 
+         if (response.usage) {
+             console.info(
+@@ -383,6 +385,13 @@ export async function POST(request: Request) {
+         }
+ 
+         console.info(`[AI ${context.requestId}] planner finish reason: ${response.finishReason ?? "unknown"}`);
++        // A cut-off reply may hold half a tool call or half a sentence. Use none of it.
++        if (response.finishReason === "length") {
++            return NextResponse.json(
++                { error: "I couldn't finish planning that question. Please ask for one comparison or metric at a time.", requestId: context.requestId },
++                { status: 422 },
++            );
++        }
+         const assistant = response.message;
+         if (!assistant.tool_calls?.length) {
+             return NextResponse.json({
+@@ -398,7 +407,7 @@ export async function POST(request: Request) {
+         const clarify = assistant.tool_calls.find((call) => call.function.name === "ask_clarification");
+         if (clarify) {
+             let args: unknown = null;
+-            try { args = JSON.parse(clarify.function.arguments); } catch { /* handled below */ }
++            try { args = dropNullOptionals(JSON.parse(clarify.function.arguments), clarificationSchema); } catch { /* handled below */ }
+             const parsedClarification = clarificationSchema.safeParse(args);
+             return NextResponse.json({
+                 message: parsedClarification.success
+@@ -416,7 +425,9 @@ export async function POST(request: Request) {
+         for (const toolCall of assistant.tool_calls) {
+             let rawArgs: unknown;
+             try {
++                const schema = toolRegistry.get(toolCall.function.name)?.inputSchema;
+                 rawArgs = JSON.parse(toolCall.function.arguments || "{}");
++                if (schema) rawArgs = dropNullOptionals(rawArgs, schema);
+             } catch {
+                 formattedResults.push(`${toolCall.function.name}: Invalid tool arguments.`);
+                 continue;
+@@ -533,7 +544,7 @@ export async function POST(request: Request) {
+                 ], [], { model: "standard" });
+ 
+                 const explanation = interpretation.message.content?.trim();
+-                if (explanation) formattedResults.push(`Business interpretation:\n${explanation}`);
++                if (explanation && interpretation.finishReason !== "length") formattedResults.push(`Business interpretation:\n${explanation}`);
+                 if (interpretation.usage) {
+                     console.info(
+                         `[AI ${context.requestId}] LLM usage interpreter (standard): prompt=${interpretation.usage.prompt_tokens ?? "n/a"} completion=${interpretation.usage.completion_tokens ?? "n/a"} total=${interpretation.usage.total_tokens ?? "n/a"}`,
+@@ -580,6 +591,22 @@ export async function POST(request: Request) {
+             );
+         }
+ 
++        if (error instanceof LlmToolValidationError) {
++            console.warn(`[AI ${context.requestId}] model could not produce a valid tool call`, { problems: error.problems });
++            return NextResponse.json(
++                { error: "I couldn't build a valid analysis for that question. Try rephrasing it or asking one thing at a time.", requestId: context.requestId },
++                { status: 422 },
++            );
++        }
++
++        if (error instanceof LlmRequestTooLargeError) {
++            console.warn(`[AI ${context.requestId}] provider rejected request size`, { reason: error.reason });
++            return NextResponse.json(
++                { error: "That request is too large for the AI service. Start a new chat or ask a shorter question.", requestId: context.requestId },
++                { status: 413 },
++            );
++        }
++
+         console.error("AI chat request failed:", error);
+ 
+         return NextResponse.json(

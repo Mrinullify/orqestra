@@ -7,7 +7,7 @@ import { generateResponse, LlmConnectionError, LlmRateLimitError, LlmRequestTooL
     CONTEXT_WINDOW_TOKENS, MAX_COMPLETION_TOKENS, TOKENS_PER_MINUTE, type LlmMessage, type LlmTool } from "@/app/ai/llm/client";
 import { dropNullOptionals, toProviderSchema } from "@/app/ai/llm/tool-schema";
 import { selectLlmModelTier } from "@/app/ai/llm/model-router";
-import { buildHrMetricGuidance } from "@/app/ai/analytics/hr-metric-registry";
+import { HR_METRIC_REGISTRY } from "@/app/ai/analytics/hr-metric-registry";
 import { toolRegistry, executeTool } from "@/app/ai/tools";
 import { getToolContext } from "@/app/lib/ai/context";
 import { ApprovalRequiredError } from "@/app/lib/ai/approvals";
@@ -92,6 +92,7 @@ const requestSchema = z.object({
 // Keep the planner focused on uploaded-dataset analytics. These tools are all
 // read-only and are independently role-checked again by executeTool().
 const AI_ANALYTICS_TOOLS = new Set([
+    "run_dynamic_analytics",
     "run_multi_step_analytics",
     "query_company_data",
     "run_advanced_hr_analytics",
@@ -118,7 +119,7 @@ const MAX_PLANNER_INPUT_TOKEN_ESTIMATE = Math.min(
     CONTEXT_WINDOW_TOKENS - MAX_COMPLETION_TOKENS,
     TOKENS_PER_MINUTE - MAX_COMPLETION_TOKENS - 500,
 );
-const MAX_HISTORY_TOKEN_ESTIMATE = 500;
+const MAX_HISTORY_TOKEN_ESTIMATE = 320;
 const MAX_HISTORY_MESSAGES = 4;
 const MAX_HISTORY_MESSAGE_TOKEN_ESTIMATE = 160;
 
@@ -141,10 +142,10 @@ ASK BEFORE GUESSING
 - Offer only options you can compute. There is no month-by-month trend yet.
 
 CHOOSING A TOOL
-- Counts, totals, averages and breakdowns ALWAYS use run_multi_step_analytics with metrics and groupBy.
+- One count, average or breakdown: run_dynamic_analytics, e.g. {"dataSourceId":"<id>","metrics":[{"operation":"count","alias":"headcount"}],"groupBy":["department"],"chart":true}
+- Comparing or calculating across two queries: run_multi_step_analytics, with analysis and steps; each query step holds its fields inside "plan".
 - query_company_data is only for listing individual employees.
-- Set analysis.chart true if the user asked for a chart, now or earlier in this conversation.
-- analysis is an object that ALWAYS has intent, objective and population, e.g. {"intent":"segmentation","objective":"headcount by department","population":"all employees","chart":true}.
+- chart is true if the user asked for a chart, now or earlier in this conversation.
 
 RULES
 - Use only the dataset below: exact dataSourceId, column names, types and reporting periods. Never invent values or results.
@@ -158,7 +159,8 @@ RULES
 - Keep tool arguments short: omit optional fields, evidenceNeeded and limitationChecks. limit is at most 100.
 `.trim();
 
-const analyticalGuidance = buildHrMetricGuidance();
+// Formulas only: the rules above already carry the caveats, and tokens are scarce.
+const analyticalGuidance = HR_METRIC_REGISTRY.map((metric) => `${metric.id}: ${metric.formula}`).join("\n");
 
 function buildToolDefinitions(context: ToolContext): LlmTool[] {
     const analytics: LlmTool[] = Array.from(toolRegistry.values())
@@ -511,9 +513,11 @@ export async function POST(request: Request) {
                 const table = buildCopilotTablePayload(toolCall.function.name, result, continuation);
                 if (table) tables.push(table);
 
-                const modelWantsChart = (rawArgs as { analysis?: { chart?: boolean } }).analysis?.chart === true;
-                if ((chartRequested || modelWantsChart) && toolCall.function.name === "run_multi_step_analytics") {
-                    chart = buildChartFromSteps(result);
+                const chartArgs = rawArgs as { chart?: boolean; analysis?: { chart?: boolean } };
+                const modelWantsChart = chartArgs.chart === true || chartArgs.analysis?.chart === true;
+                if (chartRequested || modelWantsChart) {
+                    if (toolCall.function.name === "run_multi_step_analytics") chart = buildChartFromSteps(result);
+                    if (toolCall.function.name === "run_dynamic_analytics") chart = buildChartFromSteps({ results: { query: result } });
                 }
                 formattedResults.push(formatCopilotToolResult(toolCall.function.name, result));
             } catch (error) {

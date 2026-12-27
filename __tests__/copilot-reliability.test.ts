@@ -120,6 +120,14 @@ describe("chat route failures", () => {
         const body = await (await ask()).json();
         expect(body.chart.points).toEqual([{ label: "HR", value: 3 }]);
     });
+    it("charts a flat single query", async () => {
+        const flat = plan({ groupBy: ["department"], chart: true });
+        fetchMock.mockResolvedValueOnce(reply(200, { choices: [{ finish_reason: "tool_calls", message: { role: "assistant", content: null,
+            tool_calls: [{ id: "1", type: "function", function: { name: "run_dynamic_analytics", arguments: JSON.stringify(flat) } }] } }] }));
+        mockExecuteTool.mockResolvedValue({ rows: [{ department: "HR", n: 3 }] });
+        const body = await (await ask()).json();
+        expect(body.chart.points).toEqual([{ label: "HR", value: 3 }]);
+    });
     it("repairs a provider validation error once", async () => {
         fetchMock.mockResolvedValueOnce(invalid()).mockResolvedValueOnce(completion(JSON.stringify(args())));
         mockExecuteTool.mockResolvedValue({ results: {} });

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { generateResponse, LlmConnectionError, LlmRateLimitError, LlmRequestTooLargeError, LlmToolValidationError,
     CONTEXT_WINDOW_TOKENS, MAX_COMPLETION_TOKENS, TOKENS_PER_MINUTE, type LlmMessage, type LlmTool } from "@/app/ai/llm/client";
 import { dropNullOptionals, toProviderSchema } from "@/app/ai/llm/tool-schema";
+import { summarizeCounts } from "@/app/ai/analytics/count-summary";
 import { describeGroupGap, widenSingleGroup } from "@/app/ai/analytics/group-gap";
 import { selectLlmModelTier } from "@/app/ai/llm/model-router";
 import { HR_METRIC_REGISTRY } from "@/app/ai/analytics/hr-metric-registry";
@@ -139,6 +140,7 @@ You are Orqestra Copilot, an HR analytics assistant.
 ASK BEFORE GUESSING
 - If the question is open-ended or broad ("how is the business doing?", "anything to worry about?"), or uses an undefined judgement word (best, top, worst, good, performance, engaged), call ask_clarification with 2-4 options that the dataset columns can actually answer. Do not run a query first.
 - Ask once. If the conversation shows the user already chose, run it.
+- Never ask when the question names what to count and how to split it ("most common exit reasons, by department").
 - Clear questions are answered directly. A named measure plus a grouping ("headcount by department") is clear, with or without a chart.
 - Offer only options you can compute. There is no month-by-month trend yet.
 
@@ -520,7 +522,10 @@ export async function POST(request: Request) {
                 }
                 const firstResult = toolName === "run_dynamic_analytics"
                     ? result : (result as { results?: Record<string, unknown> } | null)?.results?.query_1;
-                const gap = plans[0] ? describeGroupGap(plans[0], firstResult) : null;
+                const gap = plans[0]
+                    ? describeGroupGap(plans[0], firstResult)
+                        ?? (toolName === "run_dynamic_analytics" ? summarizeCounts(plans[0], firstResult) : null)
+                    : null;
                 if (gap) formattedResults.push(gap);
                 // A single grouped average is fully answered by the figures and the
                 // computed gap. A model retelling them can only add mistakes.

@@ -18,6 +18,7 @@ jest.mock("@/app/ai/tools", () => {
     return { toolRegistry: new Map([[multiStepAnalyticsTool.name, multiStepAnalyticsTool]]), executeTool: mockExecuteTool };
 });
 
+import { summarizeCounts } from "@/app/ai/analytics/count-summary";
 import { describeGroupGap, widenSingleGroup } from "@/app/ai/analytics/group-gap";
 import { toMultiStepInput } from "@/app/ai/tools/comparison";
 import { analyticalPlanSchema } from "@/app/ai/dynamic-sql/plan";
@@ -156,6 +157,18 @@ describe("chat route failures", () => {
             body: JSON.stringify({ message: "Why is Eng highest compared with the others?", dataSourceId: "d" }) }));
         expect((await response.json()).message).toContain("Lowest: HR (100)");
         expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    it("ranks a count breakdown and leaves blank reasons out", () => {
+        const query = { groupBy: ["reason", "department"], limit: 100, metrics: [{ operation: "count", alias: "n" }] };
+        const rows = [
+            { reason: null, department: "IT", n: 419 },
+            { reason: "Resignation", department: "Product", n: 10 }, { reason: "Resignation", department: "IT", n: 3 },
+            { reason: "Relocation", department: "IT", n: 4 },
+        ];
+        const text = summarizeCounts(query, { rows });
+        expect(text).toContain("out of 17 records");
+        expect(text).toContain("1. Resignation: 13 (76.5%), most in Product (10)");
+        expect(text).toContain("419 records have no reason");
     });
     it("repairs a provider validation error once", async () => {
         fetchMock.mockResolvedValueOnce(invalid()).mockResolvedValueOnce(completion(JSON.stringify(args())));

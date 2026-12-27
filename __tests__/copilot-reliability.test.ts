@@ -114,6 +114,12 @@ describe("chat route failures", () => {
         await ask();
         expect(mockExecuteTool.mock.calls[0][1].analysis).not.toHaveProperty("timeWindow");
     });
+    it("draws a chart the user asked for before a clarification", async () => {
+        fetchMock.mockResolvedValueOnce(completion(JSON.stringify(args({ chart: true }))));
+        mockExecuteTool.mockResolvedValue({ results: { a: { rows: [{ department: "HR", n: 3 }] } } });
+        const body = await (await ask()).json();
+        expect(body.chart.points).toEqual([{ label: "HR", value: 3 }]);
+    });
     it("repairs a provider validation error once", async () => {
         fetchMock.mockResolvedValueOnce(invalid()).mockResolvedValueOnce(completion(JSON.stringify(args())));
         mockExecuteTool.mockResolvedValue({ results: {} });

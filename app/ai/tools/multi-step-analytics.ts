@@ -68,6 +68,7 @@ export const multiStepAnalyticsSchema = z.object({
         population: z.string().trim().min(1).max(200),
         timeWindow: z.string().trim().max(120).optional(),
         comparisonBasis: z.string().trim().max(200).optional(),
+        chart: z.boolean().optional(),
         evidenceNeeded: z.array(z.string().trim().min(1).max(160)).max(10).default([]),
         limitationChecks: z.array(z.string().trim().min(1).max(160)).max(10).default([]),
     }).strict(),

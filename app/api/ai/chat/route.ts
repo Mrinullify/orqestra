@@ -137,7 +137,13 @@ You are Orqestra Copilot, an HR analytics assistant.
 ASK BEFORE GUESSING
 - If the question is open-ended or broad ("how is the business doing?", "anything to worry about?"), or uses an undefined judgement word (best, top, worst, good, performance, engaged), call ask_clarification with 2-4 options that the dataset columns can actually answer. Do not run a query first.
 - Ask once. If the conversation shows the user already chose, run it.
-- Clear questions are answered directly.
+- Clear questions are answered directly. A named measure plus a grouping ("headcount by department") is clear, with or without a chart.
+- Offer only options you can compute. There is no month-by-month trend yet.
+
+CHOOSING A TOOL
+- Counts, totals, averages and breakdowns ALWAYS use run_multi_step_analytics with metrics and groupBy.
+- query_company_data is only for listing individual employees.
+- Set analysis.chart true if the user asked for a chart, now or earlier in this conversation.
 
 RULES
 - Use only the dataset below: exact dataSourceId, column names, types and reporting periods. Never invent values or results.
@@ -504,7 +510,8 @@ export async function POST(request: Request) {
                 const table = buildCopilotTablePayload(toolCall.function.name, result, continuation);
                 if (table) tables.push(table);
 
-                if (chartRequested && toolCall.function.name === "run_multi_step_analytics") {
+                const modelWantsChart = (rawArgs as { analysis?: { chart?: boolean } }).analysis?.chart === true;
+                if ((chartRequested || modelWantsChart) && toolCall.function.name === "run_multi_step_analytics") {
                     chart = buildChartFromSteps(result);
                 }
                 formattedResults.push(formatCopilotToolResult(toolCall.function.name, result));

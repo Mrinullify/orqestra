@@ -18,7 +18,7 @@ jest.mock("@/app/ai/tools", () => {
     return { toolRegistry: new Map([[multiStepAnalyticsTool.name, multiStepAnalyticsTool]]), executeTool: mockExecuteTool };
 });
 
-import { describeGroupGap } from "@/app/ai/analytics/group-gap";
+import { describeGroupGap, widenSingleGroup } from "@/app/ai/analytics/group-gap";
 import { toMultiStepInput } from "@/app/ai/tools/comparison";
 import { analyticalPlanSchema } from "@/app/ai/dynamic-sql/plan";
 import { executeMultiStepAnalytics, multiStepAnalyticsSchema } from "@/app/ai/tools/multi-step-analytics";
@@ -139,6 +139,13 @@ describe("chat route failures", () => {
         const salary = { groupBy: ["department"], limit: 100, metrics: [{ operation: "average", alias: "a" }] };
         expect(describeGroupGap(salary, { rows: [{ department: "HR", a: 100 }, { department: "Eng", a: 150 }] }))
             .toBe("Highest: Eng (150). Lowest: HR (100). Difference: 50, 50% higher.");
+    });
+    it("does not let an average be filtered down to the one group it is grouped by", () => {
+        const query = plan({ groupBy: ["department"], metrics: [{ operation: "average", alias: "a" }],
+            filters: [{ column: "department", operator: "eq", value: "Eng" }, { column: "status", operator: "eq", value: "Active" }] });
+        expect(widenSingleGroup(query)).toMatchObject({ limit: 100, filters: [{ column: "status" }] });
+        const count = plan({ groupBy: ["department"], filters: [{ column: "department", operator: "eq", value: "Eng" }] });
+        expect(widenSingleGroup(count)).toBe(count);
     });
     it("repairs a provider validation error once", async () => {
         fetchMock.mockResolvedValueOnce(invalid()).mockResolvedValueOnce(completion(JSON.stringify(args())));

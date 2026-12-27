@@ -6,7 +6,7 @@ import { z } from "zod";
 import { generateResponse, LlmConnectionError, LlmRateLimitError, LlmRequestTooLargeError, LlmToolValidationError,
     CONTEXT_WINDOW_TOKENS, MAX_COMPLETION_TOKENS, TOKENS_PER_MINUTE, type LlmMessage, type LlmTool } from "@/app/ai/llm/client";
 import { dropNullOptionals, toProviderSchema } from "@/app/ai/llm/tool-schema";
-import { describeGroupGap } from "@/app/ai/analytics/group-gap";
+import { describeGroupGap, widenSingleGroup } from "@/app/ai/analytics/group-gap";
 import { selectLlmModelTier } from "@/app/ai/llm/model-router";
 import { HR_METRIC_REGISTRY } from "@/app/ai/analytics/hr-metric-registry";
 import { toolRegistry, executeTool } from "@/app/ai/tools";
@@ -439,6 +439,7 @@ export async function POST(request: Request) {
                 const schema = toolRegistry.get(toolCall.function.name)?.inputSchema;
                 rawArgs = JSON.parse(toolCall.function.arguments || "{}");
                 if (schema) rawArgs = dropNullOptionals(rawArgs, schema);
+                if (toolCall.function.name === "run_dynamic_analytics") rawArgs = widenSingleGroup(rawArgs);
             } catch {
                 formattedResults.push(`${toolCall.function.name}: Invalid tool arguments.`);
                 continue;

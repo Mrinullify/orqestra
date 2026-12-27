@@ -21,3 +21,19 @@ export function describeGroupGap(plan: Plan, result: unknown): string | null {
     const percent = low.value > 0 ? `, ${format(((high.value - low.value) / low.value) * 100)}% higher` : "";
     return `Highest: ${high.name} (${format(high.value)}). Lowest: ${low.name} (${format(low.value)}). Difference: ${format(high.value - low.value)}${percent}.`;
 }
+
+type GroupedQuery = Plan & { filters?: Array<{ column: string; operator: string }> };
+
+/**
+ * An average grouped by X but filtered to one X leaves nothing to compare with.
+ * Remove that filter: the requested group is still in the result, next to the rest.
+ * Other filters (such as active employees only) are kept.
+ */
+export function widenSingleGroup<T>(args: T): T {
+    const plan = args as GroupedQuery | null;
+    const group = plan?.groupBy?.length === 1 ? plan.groupBy[0] : null;
+    if (!group || plan?.metrics?.[0]?.operation !== "average") return args;
+    const filters = plan.filters ?? [];
+    const kept = filters.filter((f) => !(f.column === group && f.operator === "eq"));
+    return kept.length === filters.length ? args : { ...args, filters: kept, limit: 100 };
+}

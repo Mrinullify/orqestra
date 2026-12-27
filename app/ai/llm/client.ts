@@ -44,7 +44,7 @@ export class LlmConnectionError extends Error {
 
 /** The model produced a tool call that the provider rejected. Nothing was run. */
 export class LlmToolValidationError extends Error {
-    constructor(public readonly problems: string[] = []) {
+    constructor(public readonly problems: string[] = [], public readonly detail = "") {
         super("The model produced an invalid tool call.");
         this.name = "LlmToolValidationError";
     }
@@ -71,7 +71,8 @@ function classifyProviderError(status: number, body: string): Error {
         || /tool call validation failed/i.test(message))) {
         // Keep only schema paths such as "/steps/0/plan/limit", never user data.
         const problems = [...new Set(message.match(/\/[A-Za-z0-9_/]+/g) ?? [])].slice(0, 5);
-        return new LlmToolValidationError(problems);
+        // The message says why (e.g. a missing property). failed_generation is never kept.
+        return new LlmToolValidationError(problems, message.slice(0, 400));
     }
     if (status === 400 && code === "context_length_exceeded") return new LlmRequestTooLargeError("context_window");
     if (status === 413) return new LlmRequestTooLargeError("token_allowance");

@@ -144,6 +144,7 @@ CHOOSING A TOOL
 - Counts, totals, averages and breakdowns ALWAYS use run_multi_step_analytics with metrics and groupBy.
 - query_company_data is only for listing individual employees.
 - Set analysis.chart true if the user asked for a chart, now or earlier in this conversation.
+- analysis is an object that ALWAYS has intent, objective and population, e.g. {"intent":"segmentation","objective":"headcount by department","population":"all employees","chart":true}.
 
 RULES
 - Use only the dataset below: exact dataSourceId, column names, types and reporting periods. Never invent values or results.
@@ -182,10 +183,10 @@ async function planWithOneRepair(
         return await generateResponse(messages, tools, { model });
     } catch (error) {
         if (!(error instanceof LlmToolValidationError)) throw error;
-        console.warn(`[AI ${requestId}] invalid tool call, retrying once`, { problems: error.problems });
+        console.warn(`[AI ${requestId}] invalid tool call, retrying once`, { problems: error.problems, detail: error.detail });
         const note: LlmMessage = {
             role: "system",
-            content: `Your previous tool call was rejected${error.problems.length ? ` at ${error.problems.join(", ")}` : ""}. Follow the tool schema exactly and keep it short.`,
+            content: `Your previous tool call was rejected: ${error.detail || "schema mismatch"}. Follow the tool schema exactly and keep it short.`,
         };
         return generateResponse([...messages, note], tools, { model });
     }

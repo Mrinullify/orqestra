@@ -457,11 +457,6 @@ export async function POST(request: Request) {
                 // A comparison returns the same shape as a multi-step run.
                 const toolName = toolCall.function.name === "run_comparison" ? "run_multi_step_analytics" : toolCall.function.name;
                 const plans = (call?.queries ?? [call]) as Parameters<typeof describeGroupGap>[0][];
-                if (toolName === "run_multi_step_analytics" || toolName === "run_dynamic_analytics") {
-                    const compact = compactMultiStepResult(toolName === "run_dynamic_analytics" ? { results: { query: result } } : result);
-                    if (compact) interpretationInputs.push(compact);
-                }
-
                 // "Show all ..." is a strong request for complete row output. Fetch
                 // additional bounded pages server-side so ordinary datasets do not
                 // silently stop at the first 100 rows.
@@ -527,6 +522,12 @@ export async function POST(request: Request) {
                     ? result : (result as { results?: Record<string, unknown> } | null)?.results?.query_1;
                 const gap = plans[0] ? describeGroupGap(plans[0], firstResult) : null;
                 if (gap) formattedResults.push(gap);
+                // A single grouped average is fully answered by the figures and the
+                // computed gap. A model retelling them can only add mistakes.
+                if (toolName === "run_multi_step_analytics" || (toolName === "run_dynamic_analytics" && !gap)) {
+                    const compact = compactMultiStepResult(toolName === "run_dynamic_analytics" ? { results: { query: result } } : result);
+                    if (compact) interpretationInputs.push(gap ? { ...compact, computedFacts: gap } : compact);
+                }
                 formattedResults.push(formatCopilotToolResult(toolName, result));
             } catch (error) {
                 // Keep the user-facing message safe while retaining the actual
@@ -552,6 +553,8 @@ export async function POST(request: Request) {
                             "For why questions, name the differences in the data that accompany the result and say this does not prove the cause.",
                             "Explain calculated net changes and ratios accurately. If a denominator is zero or a required metric is absent, state the limitation.",
                             "Mention relevant reporting-period or data-coverage limitations when present.",
+                            "If computedFacts is present it is correct: never recompute or contradict it, and do not decide highest or lowest yourself.",
+                            "Do not add a currency symbol unless a column name states the currency (inr means rupees).",
                             "Do not generate SQL or request more tools. Do not repeat raw JSON.",
                         ].join(" "),
                     },

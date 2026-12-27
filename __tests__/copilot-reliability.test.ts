@@ -147,6 +147,16 @@ describe("chat route failures", () => {
         const count = plan({ groupBy: ["department"], filters: [{ column: "department", operator: "eq", value: "Eng" }] });
         expect(widenSingleGroup(count)).toBe(count);
     });
+    it("makes no second model call when code already computed the gap", async () => {
+        const query = plan({ groupBy: ["department"], metrics: [{ operation: "average", alias: "a" }] });
+        fetchMock.mockResolvedValueOnce(reply(200, { choices: [{ finish_reason: "tool_calls", message: { role: "assistant", content: null,
+            tool_calls: [{ id: "1", type: "function", function: { name: "run_dynamic_analytics", arguments: JSON.stringify(query) } }] } }] }));
+        mockExecuteTool.mockResolvedValue({ rows: [{ department: "Eng", a: 150 }, { department: "HR", a: 100 }] });
+        const response = await POST(new Request("http://x", { method: "POST",
+            body: JSON.stringify({ message: "Why is Eng highest compared with the others?", dataSourceId: "d" }) }));
+        expect((await response.json()).message).toContain("Lowest: HR (100)");
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
     it("repairs a provider validation error once", async () => {
         fetchMock.mockResolvedValueOnce(invalid()).mockResolvedValueOnce(completion(JSON.stringify(args())));
         mockExecuteTool.mockResolvedValue({ results: {} });

@@ -181,15 +181,32 @@ export async function executeMultiStepAnalytics(
     const results: Record<string, unknown> = {};
     for (const item of queryResults) results[item.id] = item.result;
 
-    // A truncated result (100 rows) could hide a group, so never zero-fill then.
+    const truncationWarnings = querySteps.flatMap((step) => {
+        const rows = (results[step.id] as { rows?: unknown[] }).rows ?? [];
+        return step.plan.groupBy.length && rows.length >= step.plan.limit
+            ? [`${step.id}: only the first ${step.plan.limit} groups are shown.`] : [];
+    });
+
+    // A result that filled its row limit may be missing groups. Calculating on
+    // it would give wrong totals, so refuse instead of silently truncating.
+    for (const step of calculationSteps) {
+        if (step.type !== "grouped_calculation") continue;
+        for (const reference of [step.left, step.right]) {
+            const plan = queryById.get(reference.stepId)!.plan;
+            const rows = (results[reference.stepId] as { rows?: unknown[] }).rows ?? [];
+            if (rows.length >= plan.limit) {
+                throw new Error(`Grouped results were cut off at ${plan.limit} rows, so no comparison was calculated. Add a filter or group by fewer columns.`);
+            }
+        }
+    }
+
     const isCount = (reference: ResultReference) => {
         const plan = queryById.get(reference.stepId)?.plan;
         const rows = (results[reference.stepId] as { rows?: unknown[] }).rows ?? [];
-        return Boolean(plan && rows.length < plan.limit
-            && plan.metrics.some((m) => m.alias === reference.field && m.operation === "count"));
+        return Boolean(plan && rows.length < plan.limit && plan.metrics.some((m) => m.alias === reference.field && m.operation === "count"));
     };
 
-    const warnings: string[] = [];
+    const warnings: string[] = [...truncationWarnings];
     for (const step of calculationSteps) {
         if (step.type === "grouped_calculation") {
             const leftResult = results[step.left.stepId] as { rows?: unknown };

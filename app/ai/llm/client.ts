@@ -16,7 +16,13 @@ const config = llmConfigSchema.parse({
     GROQ_COMPLEX_MODEL: process.env.GROQ_COMPLEX_MODEL ?? "openai/gpt-oss-120b",
 });
 
-const MAX_COMPLETION_TOKENS = 2048;
+// Three different limits, budgeted separately:
+/** Model context window: input + output of ONE request (gpt-oss on Groq). */
+export const CONTEXT_WINDOW_TOKENS = 131_072;
+/** Groq free-plan throughput: tokens per MINUTE across requests. Not the context window. */
+export const TOKENS_PER_MINUTE = 8_000;
+/** Output allowance. gpt-oss spends its hidden reasoning from this too. */
+export const MAX_COMPLETION_TOKENS = 2048;
 const MAX_RATE_LIMIT_RETRIES = 1;
 const MAX_NETWORK_RETRIES = 2;
 const BASE_NETWORK_RETRY_DELAY_MS = 750;
@@ -29,18 +35,48 @@ export class LlmRateLimitError extends Error {
     }
 }
 
-export class LlmProviderRequestError extends Error {
-    constructor(public readonly status: number, public readonly providerMessage: string) {
-        super("The AI provider rejected the request.");
-        this.name = "LlmProviderRequestError";
-    }
-}
-
 export class LlmConnectionError extends Error {
     constructor() {
         super("The AI service could not be reached. Please try again shortly.");
         this.name = "LlmConnectionError";
     }
+}
+
+/** The model produced a tool call that the provider rejected. Nothing was run. */
+export class LlmToolValidationError extends Error {
+    constructor(public readonly problems: string[] = []) {
+        super("The model produced an invalid tool call.");
+        this.name = "LlmToolValidationError";
+    }
+}
+
+/** The request is too big for the context window or the per-minute allowance. */
+export class LlmRequestTooLargeError extends Error {
+    constructor(public readonly reason: "context_window" | "token_allowance") {
+        super("The AI request is too large.");
+        this.name = "LlmRequestTooLargeError";
+    }
+}
+
+function classifyProviderError(status: number, body: string): Error {
+    let code = "";
+    let message = "";
+    try {
+        const parsed = JSON.parse(body) as { error?: { code?: string; message?: string } };
+        code = parsed.error?.code ?? "";
+        message = parsed.error?.message ?? "";
+    } catch { /* non-JSON error page */ }
+
+    if (status === 400 && (code === "tool_use_failed" || code === "output_parse_failed"
+        || /tool call validation failed/i.test(message))) {
+        // Keep only schema paths such as "/steps/0/plan/limit", never user data.
+        const problems = [...new Set(message.match(/\/[A-Za-z0-9_/]+/g) ?? [])].slice(0, 5);
+        return new LlmToolValidationError(problems);
+    }
+    if (status === 400 && code === "context_length_exceeded") return new LlmRequestTooLargeError("context_window");
+    if (status === 413) return new LlmRequestTooLargeError("token_allowance");
+    // The raw body can echo prompts or model output, so it is not included.
+    return new Error(`LLM request failed: ${status}${code ? ` (${code})` : ""}`);
 }
 
 function isTransientNetworkError(error: unknown): boolean {
@@ -165,9 +201,8 @@ async function callChatCompletions(
                     tool_choice: tools.length > 0 ? "auto" : undefined,
                     temperature: 0,
                     max_completion_tokens: MAX_COMPLETION_TOKENS,
-                    // GPT-OSS defaults to medium reasoning; low reserves more of the
-                    // fixed completion budget for structured tool arguments.
-                    ...(model.startsWith("openai/gpt-oss-") ? { reasoning_effort: "low" } : {}),
+                    // Planning is structured extraction: long reasoning only eats the budget.
+                    ...(model.includes("gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}),
                 }),
                 cache: "no-store",
             });
@@ -224,11 +259,7 @@ async function callChatCompletions(
                 throw new LlmRateLimitError(retryAfterSeconds);
             }
 
-            if (response.status === 400) {
-                throw new LlmProviderRequestError(response.status, text.slice(0, 500));
-            }
-
-            throw new Error(`LLM request failed: ${response.status} ${text.slice(0, 300)}`);
+            throw classifyProviderError(response.status, text);
         }
 
         const json = (await response.json()) as {
